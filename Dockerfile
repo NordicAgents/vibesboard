@@ -10,7 +10,7 @@
 # Track the Active LTS line (24 "Krypton"), not Current. Dependabot proposes
 # whatever tag is newest — at time of writing 26, which is Current and does not
 # reach LTS until Oct 2026 — so its Node bumps need a look rather than a merge.
-FROM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d AS bun
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS bun
 FROM node:24-slim@sha256:3638d9a6fe4030bd716be989438248074489337ba3275657f93595428be4fc03 AS base
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 ENV NEXT_TELEMETRY_DISABLED=1
