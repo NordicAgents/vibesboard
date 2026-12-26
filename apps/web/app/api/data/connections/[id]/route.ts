@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server'
-import { requireAuth, requireTenantAdmin } from '@/lib/auth/route-handler'
-import { getActiveTenant } from '@/lib/tenant-context'
+import { requireWorkspace } from '@/lib/auth/workspace'
 import { isFeatureEnabled } from '@vibesboard/policy/features'
 import {
   getDataConnection,
@@ -16,22 +15,13 @@ export const runtime = 'nodejs'
  * Remove a data connection.
  */
 export async function DELETE(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: connectionId } = await params
-  const authResult = await requireAuth()
-  if (!authResult.ok) return authResult.response
-
-  const user = authResult.user
-  const tenantId = await getActiveTenant(user.id)
-
-  if (!tenantId) {
-    return NextResponse.json({ error: 'No active tenant' }, { status: 400 })
-  }
-
-  const adminResult = await requireTenantAdmin(tenantId)
-  if (!adminResult.ok) return adminResult.response
+  const authResult=await requireWorkspace(req,'admin')
+  if(!authResult.ok)return authResult.response
+  const tenantId=authResult.workspace.id
 
   const enabled = await isFeatureEnabled(tenantId, 'AGENT_ACTIONS')
   if (!enabled) {
@@ -60,18 +50,9 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: connectionId } = await params
-  const authResult = await requireAuth()
-  if (!authResult.ok) return authResult.response
-
-  const user = authResult.user
-  const tenantId = await getActiveTenant(user.id)
-
-  if (!tenantId) {
-    return NextResponse.json({ error: 'No active tenant' }, { status: 400 })
-  }
-
-  const adminResult = await requireTenantAdmin(tenantId)
-  if (!adminResult.ok) return adminResult.response
+  const authResult=await requireWorkspace(req,'admin')
+  if(!authResult.ok)return authResult.response
+  const tenantId=authResult.workspace.id
 
   const enabled = await isFeatureEnabled(tenantId, 'AGENT_ACTIONS')
   if (!enabled) {

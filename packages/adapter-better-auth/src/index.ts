@@ -7,3 +7,4 @@ export {
   setUserDisabled,
   isUserDisabled,
 } from './risc-effects.ts'
+export { sendDeletionCode } from './email.ts'

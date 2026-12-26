@@ -13,6 +13,7 @@ import {
 import {
   findActiveBookingByAttendee,
   listBookingsForDay,
+  listUpcomingBookings,
   setBookingStatus,
   upsertBooking,
   type UpsertBookingParams,
@@ -70,6 +71,23 @@ const baseBooking = (
   }) as UpsertBookingParams
 
 describe('booking persistence', () => {
+  it('shows only current and upcoming appointments for the selected workspace', async () => {
+    await withTestDb(async ({ adminDb }) => {
+      const { tenantId, agentId, connId } = await seed(adminDb)
+      const other = await seed(adminDb)
+      const args = baseBooking({ tenantId, agentId, calendarConnectionId: connId })
+      const now = new Date('2026-05-25T10:15:00Z')
+      const booking = await upsertBooking(args, adminDb)
+      const upcoming = await listUpcomingBookings(tenantId, now, adminDb)
+      expect(upcoming.map((b) => b.id)).toEqual([booking.id])
+      expect(upcoming[0]).not.toHaveProperty('externalEventId')
+      expect(await listUpcomingBookings(other.tenantId, now, adminDb)).toEqual([])
+      expect(await listUpcomingBookings(tenantId, new Date(args.endTime), adminDb)).toEqual([])
+      await setBookingStatus(tenantId, booking.id, { status: 'cancelled' }, adminDb)
+      expect(await listUpcomingBookings(tenantId, now, adminDb)).toEqual([])
+    })
+  })
+
   it('upsertBooking persists a confirmed booking and maps the row', async () => {
     await withTestDb(async ({ adminDb }) => {
       const { tenantId, agentId, connId } = await seed(adminDb)

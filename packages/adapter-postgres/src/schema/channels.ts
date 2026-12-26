@@ -243,7 +243,7 @@ export const instagramMessages = pgTable(
     fromAddr: text('from_addr').notNull(),
     toAddr: text('to_addr').notNull(),
     type: text('type', {
-      enum: ['text', 'image', 'video', 'story_mention', 'story_reply', 'media_share'],
+      enum: ['text', 'image', 'audio', 'video', 'story_mention', 'story_reply', 'media_share'],
     }).notNull(),
     text: text('text'),
     mediaUrl: text('media_url'),

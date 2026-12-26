@@ -138,6 +138,25 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Prepare the dedicated push worker credential
+        if: vars.MOBILE_PUSH_ENABLED == 'true'
+        id: push_worker
+        env:
+          WORKER_SECRET: ${{ secrets.MOBILE_PUSH_WORKER_SECRET }}
+          APP_ORIGIN: ${{ github.ref_name == 'main' && secrets.PROD_NEXT_PUBLIC_APP_URL || secrets.STAGING_NEXT_PUBLIC_APP_URL }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$WORKER_SECRET" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Set MOBILE_PUSH_WORKER_SECRET to a dedicated random 32-byte lowercase hex token"
+            exit 1
+          fi
+          if [[ ! "$APP_ORIGIN" =~ ^https://[A-Za-z0-9.-]+/?$ ]]; then
+            echo "::error::A canonical HTTPS application origin is required for mobile push"
+            exit 1
+          fi
+          digest="$(printf '%s' "$WORKER_SECRET" | sha256sum | cut -d' ' -f1)"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
       - name: Deploy to Cloud Run
         uses: google-github-actions/deploy-cloudrun@2028e2d7d30a78c6910e0632e48dd561b064884d # v3
         with:
@@ -158,6 +177,8 @@ jobs:
             OPENAI_EMBEDDINGS_DIMENSIONS=1536
             GCS_BUCKET_NAME=${{ github.ref_name == 'main' && secrets.PROD_GCS_BUCKET_NAME || secrets.STAGING_GCS_BUCKET_NAME }}
             NEXT_PUBLIC_APP_URL=${{ github.ref_name == 'main' && secrets.PROD_NEXT_PUBLIC_APP_URL || secrets.STAGING_NEXT_PUBLIC_APP_URL }}
+            MOBILE_PUSH_WORKER_SHA256=${{ steps.push_worker.outputs.digest || 'disabled' }}
+            MOBILE_PUSH_ENABLED=${{ vars.MOBILE_PUSH_ENABLED == 'true' && 'true' || 'false' }}
             NOTIFICATION_EMAIL_FROM=${{ vars.NOTIFICATION_EMAIL_FROM }}
             MONTHLY_MESSAGE_LIMIT=${{ vars.MONTHLY_MESSAGE_LIMIT }}
             ${{ (github.ref_name == 'dev' || github.ref_name == 'main') && 'S3_ENDPOINT=https://storage.googleapis.com' || '' }}
@@ -166,6 +187,7 @@ jobs:
             ${{ (github.ref_name == 'dev' || github.ref_name == 'main') && 'S3_FORCE_PATH_STYLE=false' || '' }}
             ${{ github.ref_name == 'main' && format('BETTER_AUTH_URL={0}', secrets.PROD_NEXT_PUBLIC_APP_URL) || (github.ref_name == 'dev' && format('BETTER_AUTH_URL={0}', secrets.STAGING_NEXT_PUBLIC_APP_URL)) || '' }}
           secrets: |
+            ${{ vars.MOBILE_PUSH_ENABLED == 'true' && (github.ref_name == 'main' && 'EXPO_ACCESS_TOKEN=expo-access-token-prod:latest' || 'EXPO_ACCESS_TOKEN=expo-access-token-staging:latest') || '' }}
             OPENAI_API_KEY=${{ github.ref_name == 'main' && 'openai-api-key-prod:latest' || 'openai-api-key-staging:latest' }}
             ENCRYPTION_KEY=${{ github.ref_name == 'main' && 'encryption-key-prod:latest' || 'encryption-key-staging:latest' }}
             RATE_LIMIT_SALT=${{ github.ref_name == 'main' && 'rate-limit-salt-prod:latest' || 'rate-limit-salt-staging:latest' }}
@@ -185,6 +207,38 @@ jobs:
             BETTER_AUTH_SECRET=${{ github.ref_name == 'main' && 'better-auth-secret-prod:latest' || (github.ref_name == 'dev' && 'better-auth-secret-staging:latest') || '' }}
             S3_ACCESS_KEY_ID=${{ github.ref_name == 'main' && 's3-access-key-id-prod:latest' || (github.ref_name == 'dev' && 's3-access-key-id-staging:latest') || '' }}
             S3_SECRET_ACCESS_KEY=${{ github.ref_name == 'main' && 's3-secret-access-key-prod:latest' || (github.ref_name == 'dev' && 's3-secret-access-key-staging:latest') || '' }}
+
+      - name: Configure mobile push delivery
+        env:
+          ENABLED: ${{ vars.MOBILE_PUSH_ENABLED }}
+          WORKER_SECRET: ${{ secrets.MOBILE_PUSH_WORKER_SECRET }}
+          APP_ORIGIN: ${{ github.ref_name == 'main' && secrets.PROD_NEXT_PUBLIC_APP_URL || secrets.STAGING_NEXT_PUBLIC_APP_URL }}
+          LOCATION: ${{ vars.MOBILE_PUSH_SCHEDULER_REGION || vars.CLOUD_RUN_REGION }}
+          PROJECT: ${{ secrets.GCP_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          # Deployments that have never used mobile push require no Scheduler access.
+          if [[ "$ENABLED" != true && -z "$WORKER_SECRET" ]]; then exit 0; fi
+          job="vibesboard-mobile-push-$ENV"
+          location=(--project="$PROJECT" --location="$LOCATION")
+          state="$(gcloud scheduler jobs describe "$job" "${location[@]}" --format='value(state)' 2>/dev/null || true)"
+          if [[ "$ENABLED" != true ]]; then
+            if [[ "$state" == ENABLED ]]; then
+              gcloud scheduler jobs pause "$job" "${location[@]}" --format=none
+            fi
+            exit 0
+          fi
+          config=("${location[@]}" --uri="${APP_ORIGIN%/}/api/cron/mobile-push"
+            --schedule='* * * * *' --time-zone=Etc/UTC --http-method=POST
+            --attempt-deadline=55s --max-retry-attempts=0 --format=none)
+          if [[ -z "$state" ]]; then
+            gcloud scheduler jobs create http "$job" "${config[@]}" --headers="x-push-worker-token=$WORKER_SECRET"
+          else
+            gcloud scheduler jobs update http "$job" "${config[@]}" --update-headers="x-push-worker-token=$WORKER_SECRET"
+            if [[ "$state" == PAUSED ]]; then
+              gcloud scheduler jobs resume "$job" "${location[@]}" --format=none
+            fi
+          fi
 
       # Knowledge Base uploads go browser -> bucket via a presigned URL, so the
       # bucket must answer the CORS preflight itself. A bucket with no policy

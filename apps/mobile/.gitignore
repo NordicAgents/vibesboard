@@ -1,0 +1,13 @@
+.expo/
+/android/
+/ios/
+dist/
+*.jks
+*.keystore
+*.mobileprovision
+*.ipa
+*.apk
+*.aab
+google-services.json
+GoogleService-Info.plist
+credentials.json

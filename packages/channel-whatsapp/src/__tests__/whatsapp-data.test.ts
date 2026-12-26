@@ -43,6 +43,7 @@ import {
   updateConversationStatus,
 } from '../conversations.ts'
 import {
+  findMedia,
   listMessages,
   persistInboundMessage,
   persistOutboundMessage,
@@ -573,10 +574,14 @@ describe('whatsapp messages (pg)', () => {
           waMessageId: 'wamid.out.1',
           from: '+1',
           text: 'hello',
-          timestampOriginal: new Date(),
+          timestampOriginal: new Date('2026-05-25T01:00:01Z'),
         },
         adminDb,
       )
+      const newest = await listMessages(tenantId, accountId, '15551234', 1, undefined, adminDb)
+      expect(newest.map((message) => message.text)).toEqual(['hello'])
+      const older = await listMessages(tenantId, accountId, '15551234', 1, newest[0].timestamp, adminDb)
+      expect(older.map((message) => message.text)).toEqual(['hi'])
       await updateMessageStatus('wamid.out.1', 'delivered', undefined, adminDb)
       await updateMessageStatus('wamid.out.1', 'sent', undefined, adminDb) // ignored (backwards)
       const [m] = await adminDb
@@ -936,6 +941,29 @@ describe('whatsapp handoff + link (pg)', () => {
         .where(eq(waConvTbl.id, convo.id))
       expect(row.agentHandedOff).toBe(true)
       expect(row.agentConversationId).toBe(acid)
+    })
+  })
+})
+
+describe('whatsapp private attachments', () => {
+  it('stores provider metadata on its own thread only', async () => {
+    await withTestDb(async ({ adminDb }) => {
+      const { tenantId, accountId } = await seedAccount(adminDb)
+      const convo = await getOrCreateConversation(
+        tenantId, accountId, '15551234', undefined, adminDb,
+      )
+      const sent = await persistOutboundMessage({
+        tenantId, accountId, conversationId: convo.id,
+        contactPhone: '15551234',
+        waMessageId: 'sent',
+        from: '5001', text: '[Audio]', type: 'audio', mediaUrl: '4001',
+        timestampOriginal: new Date(),
+      }, adminDb)
+      expect(sent.type).toBe('audio')
+      expect(await findMedia(tenantId, convo.id, sent.id, adminDb))
+        .toEqual({ ref: '4001', messageId: 'sent' })
+      expect(await findMedia(randomUUID(), convo.id, sent.id, adminDb)).toBeNull()
+      expect(await findMedia(tenantId, randomUUID(), sent.id, adminDb)).toBeNull()
     })
   })
 })

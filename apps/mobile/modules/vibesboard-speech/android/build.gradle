@@ -1,0 +1,11 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.vibesboard.speech'
+version = '1.0.0'
+
+android {
+  namespace 'com.vibesboard.speech'
+}
