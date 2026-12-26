@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { generateText } from 'ai'
-import { requireAuth, requireTenantAdmin } from '@/lib/auth/route-handler'
-import { getActiveTenant } from '@/lib/tenant-context'
-import { isFeatureEnabled } from '@vibesboard/policy/features'
+import { requireModelAdmin } from '@/lib/auth/model-admin'
 import {
   getLlmConfig,
   resolveProviderSpec,
@@ -19,24 +17,10 @@ type Params = { params: Promise<{ id: string }> }
  * Probe the config with a 1-token generation to verify credentials.
  * Requires TENANT_ADMIN + BYO_LLM flag.
  */
-export async function POST(_req: NextRequest, { params }: Params) {
-  const authResult = await requireAuth()
-  if (!authResult.ok) return authResult.response
-
-  const tenantId = await getActiveTenant(authResult.user.id)
-  if (!tenantId)
-    return NextResponse.json({ error: 'No active tenant' }, { status: 400 })
-
-  const adminResult = await requireTenantAdmin(tenantId)
-  if (!adminResult.ok) return adminResult.response
-
-  const enabled = await isFeatureEnabled(tenantId, 'BYO_LLM')
-  if (!enabled)
-    return NextResponse.json(
-      { error: 'BYO_LLM is not enabled for this workspace' },
-      { status: 403 }
-    )
-
+export async function POST(request: NextRequest, { params }: Params) {
+  const access=await requireModelAdmin(request)
+  if(!access.ok)return access.response
+  const {tenantId}=access
   const { id } = await params
   const config = await getLlmConfig(id, tenantId)
   if (!config) return NextResponse.json({ error: 'Not found' }, { status: 404 })

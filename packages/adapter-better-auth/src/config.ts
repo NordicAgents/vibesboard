@@ -1,6 +1,6 @@
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
-import { magicLink } from 'better-auth/plugins'
+import { bearer, deviceAuthorization, magicLink } from 'better-auth/plugins'
 import { uuidv7 } from 'uuidv7'
 import { getMigrateDb } from '@vibesboard/adapter-postgres/client'
 import * as schema from '@vibesboard/adapter-postgres/schema'
@@ -34,6 +34,17 @@ function resolveSecret(): string {
       'DO NOT use this configuration in production.',
   )
   return 'dev-secret-change-me'
+}
+
+function mobilePlugins() {
+  return [
+    bearer(),
+    deviceAuthorization({
+      verificationUri: '/mobile-access',
+      expiresIn: '10m',
+      validateClient: (clientId) => clientId === 'vibesboard-mobile',
+    }),
+  ] as const
 }
 
 function buildAuth() {
@@ -87,6 +98,7 @@ function buildAuth() {
       : {}),
   },
   plugins: [
+    ...mobilePlugins(),
     magicLink({
       // Hash the token in the verifications table so a DB reader (backup,
       // psql access, SQLi vector) cannot replay an unexpired sign-in URL.

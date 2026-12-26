@@ -85,6 +85,7 @@ export const bookings = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => ({
+    byTenant: index('bookings_tenant_idx').on(t.tenantId, t.startTime),
     byAgent: index('bookings_agent_idx').on(t.agentId, t.startTime),
     byCal: index('bookings_calendar_idx').on(t.calendarConnectionId, t.startTime),
     activeNaturalKey: uniqueIndex('bookings_active_natural_key')
@@ -117,6 +118,7 @@ export const bookingEnquiries = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => ({
+    byTenant: index('booking_enquiries_tenant_idx').on(t.tenantId, t.createdAt),
     byAgent: index('booking_enquiries_agent_idx').on(t.agentId, t.createdAt),
   }),
 )

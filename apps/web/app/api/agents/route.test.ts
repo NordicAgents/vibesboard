@@ -12,7 +12,7 @@ vi.mock('@vibesboard/policy/permissions', () => ({
 }))
 vi.mock('@/lib/tenant-context', () => ({
   getActiveTenant: async () => 'tenant-1',
-  getTenantById: async () => null
+  listUserWorkspaces: async () => []
 }))
 vi.mock('@vibesboard/agents/file-processing', () => ({
   createAgentFilesAndTriggerProcessing: async () => undefined
@@ -90,7 +90,7 @@ vi.mock('@vibesboard/adapter-postgres/client', () => ({
   getMigrateDb: () => dbMock
 }))
 
-const { GET } = await import('./route.ts')
+const { GET, POST } = await import('./route.ts')
 
 beforeEach(() => {
   selectCall = 0
@@ -111,4 +111,20 @@ describe('GET /api/agents', () => {
       'secret'
     )
   })
+})
+
+it('rejects agent creation outside the authenticated user’s memberships', async () => {
+  const response = await POST(
+    new Request(
+      'http://localhost/api/agents?tenant_id=019340aa-abcd-7def-8910-abcdef000001',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          name: 'Studio',
+          instructions: 'Provide support'
+        })
+      }
+    )
+  )
+  expect(response.status).toBe(403)
 })

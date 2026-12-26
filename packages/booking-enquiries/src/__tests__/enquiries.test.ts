@@ -3,7 +3,7 @@ import { withTestDb } from '@vibesboard/adapter-postgres/test-utils'
 import { seedTenantWithAgent } from '@vibesboard/test-helpers/factories'
 import { rowToBookingEnquiry } from '../db.ts'
 import { createEnquiry } from '../create.ts'
-import { listEnquiriesForAgent } from '../list.ts'
+import { listEnquiriesForAgent, listEnquiriesForTenant } from '../list.ts'
 
 describe('rowToBookingEnquiry', () => {
   it('maps an enquiry row to BookingEnquiryDocument', () => {
@@ -113,6 +113,9 @@ describe('enquiry create + list (postgres)', () => {
       )
       expect(typeof id).toBe('string')
       const list = await listEnquiriesForAgent(tenantId, agentId, 100, adminDb)
+      const other = await seedTenantWithAgent(adminDb)
+      expect(await listEnquiriesForTenant(other.tenantId, 100, adminDb)).toEqual([])
+      expect(await listEnquiriesForTenant(tenantId, 100, adminDb)).toEqual(list)
       expect(list.length).toBe(1)
       expect(list[0].id).toBe(id)
       expect(list[0].guestName).toBe('Ada')

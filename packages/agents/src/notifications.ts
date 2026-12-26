@@ -41,14 +41,19 @@ export function mapCompletionToEvent(
 }
 
 /**
- * Fire-and-forget notification dispatch.
+ * Wait for durable in-app and push writes. External webhook and email calls run independently.
  * Checks feature flags + agent config, then dispatches to enabled channels.
  * Never throws — all errors are logged and swallowed.
  */
-export function dispatchAgentNotification(payload: NotificationPayload): void {
-  _dispatchAsync(payload).catch(err => {
-    console.error('[notifications] Dispatch failed:', err)
-  })
+export async function dispatchAgentNotification(
+  payload: NotificationPayload
+): Promise<void> {
+  try {
+    await _dispatchAsync(payload)
+  } catch {
+    // Database errors may include SQL parameters such as private summaries.
+    console.error('[notifications] Dispatch failed')
+  }
 }
 
 // ─── Internal dispatch ───────────────────────────────────────────────
@@ -68,7 +73,6 @@ async function _dispatchAsync(payload: NotificationPayload): Promise<void> {
   if (!config.events.includes(event)) return
 
   // 3. Check sub-flags and agent channel config, dispatch enabled channels
-  const promises: Promise<void>[] = []
 
   if (config.inApp?.enabled) {
     const flagEnabled = await isFeatureEnabled(
@@ -76,7 +80,11 @@ async function _dispatchAsync(payload: NotificationPayload): Promise<void> {
       'AGENT_NOTIFICATIONS_INAPP'
     )
     if (flagEnabled) {
-      promises.push(sendInAppNotification(payload))
+      await sendInAppNotification(payload).catch(() => {
+        console.error(
+          '[notifications] Could not persist activity and mobile deliveries'
+        )
+      })
     }
   }
 
@@ -86,7 +94,9 @@ async function _dispatchAsync(payload: NotificationPayload): Promise<void> {
       'AGENT_NOTIFICATIONS_EMAIL'
     )
     if (flagEnabled) {
-      promises.push(sendEmailNotification(payload, config.email.address))
+      void sendEmailNotification(payload, config.email.address).catch(() => {
+        console.error('[notifications] Email dispatch failed')
+      })
     }
   }
 
@@ -96,17 +106,15 @@ async function _dispatchAsync(payload: NotificationPayload): Promise<void> {
       'AGENT_NOTIFICATIONS_WEBHOOK'
     )
     if (flagEnabled) {
-      promises.push(
-        sendWebhookNotification(
-          payload,
-          config.webhook.url,
-          config.webhook.secret
-        )
-      )
+      void sendWebhookNotification(
+        payload,
+        config.webhook.url,
+        config.webhook.secret
+      ).catch(() => {
+        console.error('[notifications] Webhook dispatch failed')
+      })
     }
   }
-
-  await Promise.allSettled(promises)
 }
 
 // ─── Senders ─────────────────────────────────────────────────────────

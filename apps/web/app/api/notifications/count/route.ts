@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server'
 
-import { requireAuth } from '@/lib/auth/route-handler'
+import { requireWorkspace } from '@/lib/auth/workspace'
 import { countUnreadNotifications } from '@vibesboard/agents/notifications-db'
-import { getActiveTenant } from '@/lib/tenant-context'
 
 export const runtime = 'nodejs'
 
@@ -10,14 +9,10 @@ export const runtime = 'nodejs'
  * GET /api/notifications/count
  * Return unread notification count for the user's active tenant.
  */
-export async function GET() {
-  const authResult = await requireAuth()
-  if (!authResult.ok) return authResult.response
-
-  const tenantId = await getActiveTenant(authResult.user.id)
-  if (!tenantId) {
-    return NextResponse.json({ count: 0 })
-  }
+export async function GET(req: Request) {
+  const access = await requireWorkspace(req)
+  if (!access.ok) return access.response
+  const tenantId = access.workspace.id
 
   const count = await countUnreadNotifications(tenantId)
 

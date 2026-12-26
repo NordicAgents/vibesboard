@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server'
-import { requireAuth, requireTenantAdmin } from '@/lib/auth/route-handler'
-import { getActiveTenant } from '@/lib/tenant-context'
+import { requireWorkspace } from '@/lib/auth/workspace'
 import { isFeatureEnabled } from '@vibesboard/policy/features'
 import { getCalendarConnections } from '@vibesboard/scheduling/connections'
 
@@ -10,19 +9,10 @@ export const runtime = 'nodejs'
  * GET /api/scheduling/connections
  * List all calendar connections for the active tenant.
  */
-export async function GET() {
-  const authResult = await requireAuth()
-  if (!authResult.ok) return authResult.response
-
-  const user = authResult.user
-  const tenantId = await getActiveTenant(user.id)
-
-  if (!tenantId) {
-    return NextResponse.json({ error: 'No active tenant' }, { status: 400 })
-  }
-
-  const adminResult = await requireTenantAdmin(tenantId)
-  if (!adminResult.ok) return adminResult.response
+export async function GET(req: Request) {
+  const access = await requireWorkspace(req, 'admin')
+  if (!access.ok) return access.response
+  const tenantId = access.workspace.id
 
   const enabled = await isFeatureEnabled(tenantId, 'AGENT_ACTIONS')
   if (!enabled) {

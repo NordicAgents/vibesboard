@@ -1,12 +1,11 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { z } from 'zod'
 
-import { requireAuth } from '@/lib/auth/route-handler'
+import { requireWorkspace } from '@/lib/auth/workspace'
 import {
   listNotifications,
   markNotificationsRead
 } from '@vibesboard/agents/notifications-db'
-import { getActiveTenant } from '@/lib/tenant-context'
 
 export const runtime = 'nodejs'
 
@@ -14,18 +13,16 @@ export const runtime = 'nodejs'
  * GET /api/notifications?unread=true&limit=20
  * List notifications for the user's active tenant.
  */
-export async function GET(req: NextRequest) {
-  const authResult = await requireAuth()
-  if (!authResult.ok) return authResult.response
-
-  const tenantId = await getActiveTenant(authResult.user.id)
-  if (!tenantId) {
-    return NextResponse.json({ notifications: [] })
-  }
+export async function GET(req: Request) {
+  const access = await requireWorkspace(req)
+  if (!access.ok) return access.response
+  const tenantId = access.workspace.id
 
   const url = new URL(req.url)
   const unreadOnly = url.searchParams.get('unread') === 'true'
-  const limit = Math.min(Number(url.searchParams.get('limit') || '20'), 50)
+  const requested = Number(url.searchParams.get('limit') || '20')
+  const limit =
+    Number.isInteger(requested) && requested > 0 ? Math.min(requested, 50) : 20
 
   const notifications = await listNotifications(tenantId, { limit, unreadOnly })
 
@@ -33,23 +30,19 @@ export async function GET(req: NextRequest) {
 }
 
 const markReadSchema = z.object({
-  ids: z.array(z.string().min(1)).min(1).max(50)
+  ids: z.array(z.string().uuid()).min(1).max(50)
 })
 
 /**
  * PATCH /api/notifications
  * Mark notifications as read.
  */
-export async function PATCH(req: NextRequest) {
-  const authResult = await requireAuth()
-  if (!authResult.ok) return authResult.response
+export async function PATCH(req: Request) {
+  const access = await requireWorkspace(req)
+  if (!access.ok) return access.response
+  const tenantId = access.workspace.id
 
-  const tenantId = await getActiveTenant(authResult.user.id)
-  if (!tenantId) {
-    return new NextResponse('No active tenant', { status: 400 })
-  }
-
-  const body = await req.json()
+  const body = await req.json().catch(() => null)
   const parsed = markReadSchema.safeParse(body)
   if (!parsed.success) {
     return NextResponse.json(
