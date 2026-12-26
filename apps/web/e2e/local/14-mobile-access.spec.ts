@@ -16,6 +16,8 @@ test.use({
   screenshot: 'off'
 })
 
+// New request contexts inherit the storageState above unless they override it.
+const signedOut = { cookies: [], origins: [] }
 const client = { client_id: 'vibesboard-mobile' }
 const workspacePath = '/api/mobile/v1/workspaces'
 
@@ -46,8 +48,14 @@ async function enterDeviceCode(phone: APIRequestContext, page: Page) {
 test('approves a phone, scopes workspace access and revokes only that session', async ({
   page
 }) => {
-  const phone = await request.newContext({ baseURL: BASE_URL })
-  const api = await request.newContext({ baseURL: BASE_URL })
+  const phone = await request.newContext({
+    baseURL: BASE_URL,
+    storageState: signedOut
+  })
+  const api = await request.newContext({
+    baseURL: BASE_URL,
+    storageState: signedOut
+  })
   const outsider = await request.newContext({
     baseURL: BASE_URL,
     storageState: OUTSIDER_STATE
@@ -100,7 +108,10 @@ test('approves a phone, scopes workspace access and revokes only that session', 
 test('rejects unknown clients and does not issue a session for a denied code', async ({
   page
 }) => {
-  const phone = await request.newContext({ baseURL: BASE_URL })
+  const phone = await request.newContext({
+    baseURL: BASE_URL,
+    storageState: signedOut
+  })
   try {
     const unknown = await phone.post('/api/auth/device/code', {
       data: { client_id: 'unregistered' }

@@ -117,13 +117,19 @@ async function processBatch(
 async function finish(db: Db, lease: string, results: Result[]) {
   // No raw token in the queue, SQL parameters or logs. A stale error for an
   // old registration must never clear the device's replacement token.
-  const updates = results.map(({ job, outcome }) => ({
-    notification_id: job.notificationId,
-    session_id: job.sessionId,
-    user_id: job.userId,
-    unregister: outcome === 'unregister',
-    ...nextDelivery(job, outcome)
-  }))
+  const updates = results.map(({ job, outcome }) => {
+    // Null means the job is finished. A null delay leaves it for the DELETE below.
+    const next = nextDelivery(job, outcome)
+    return {
+      notification_id: job.notificationId,
+      session_id: job.sessionId,
+      user_id: job.userId,
+      unregister: outcome === 'unregister',
+      ticket: next?.ticket ?? null,
+      checks: next?.checks ?? null,
+      delay: next?.delay ?? null
+    }
+  })
   const records = sql`jsonb_to_recordset(${JSON.stringify(updates)}::jsonb)
     AS x(notification_id uuid, session_id uuid, user_id uuid, unregister boolean, ticket text, checks integer, delay integer)`
   await db.transaction(async tx => {
@@ -135,7 +141,7 @@ async function finish(db: Db, lease: string, results: Result[]) {
           AND x.unregister AND d.user_id=x.user_id AND d.tenant_id=q.tenant_id AND q.token_hash=${fingerprint}
       `)
     }
-    if (updates.some(row => row.delay)) {
+    if (updates.some(row => row.delay !== null)) {
       await tx.execute(sql`
         UPDATE mobile_push_queue q SET ticket_id=x.ticket, checks=x.checks,
           due_at=now()+x.delay * interval '1 minute', lease_id=NULL

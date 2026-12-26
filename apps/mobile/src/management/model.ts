@@ -103,76 +103,96 @@ function integer(value: string, label: string, min: number, max: number) {
   return num
 }
 
-// Avoid replaying stale data, in particular public access, after another editor saves.
 type Draft = ReturnType<typeof agentForm>
+
+function bounded(value: string, label: string, min: number, max: number) {
+  const text = value.trim()
+  if (text.length < min || text.length > max)
+    throw new Error(
+      `${label} must be ${min}–${max.toLocaleString('en-US')} characters.`
+    )
+  return text
+}
+
+function limit(value: string, label: string, max: number) {
+  return value ? integer(value, label, 1, max) : null
+}
+
+function fieldPayload(field: CollectionField, order: number) {
+  const label = field.label.trim()
+  if (!label) throw new Error('Every field needs a label.')
+  if (field.type !== 'choice') {
+    const cleaned = { ...field, label, order }
+    delete cleaned.choices
+    return cleaned
+  }
+  const choices =
+    field.choices?.map(value => value.trim()).filter(Boolean) ?? []
+  if (new Set(choices).size < 2)
+    throw new Error('Add two or more distinct choices.')
+  return { ...field, label, order, choices }
+}
+
+function collectionPayload(fields: CollectionField[]) {
+  if (!fields.length) throw new Error('Add a field to collect.')
+  return fields.map(fieldPayload)
+}
+
+function notificationPayload(config: NotificationConfig): NotificationConfig {
+  const { enabled, events, inApp, email, webhook } = config
+  if (enabled && !events.length)
+    throw new Error('Select at least one notification event.')
+  if (enabled && !inApp.enabled && !email.enabled && !webhook.enabled)
+    throw new Error('Enable an alert channel.')
+  return {
+    enabled,
+    events,
+    inApp,
+    email,
+    webhook: { enabled: webhook.enabled, url: webhook.url }
+  }
+}
+
+const verbatim = [
+  'allowAnonymous',
+  'quickSuggestionsMode',
+  'retrievalStrategy',
+  'mode'
+] as const
+
+// Avoid replaying stale data, in particular public access, after another editor saves.
 export function agentPayload(form: Draft, before?: Draft): Partial<Agent> {
   const changed = (key: keyof Draft) => !before || form[key] !== before[key]
   const payload: Partial<Agent> = {}
-  if (changed('name')) {
-    const name = form.name.trim()
-    if (name.length < 2 || name.length > 120)
-      throw new Error('Name must be 2–120 characters.')
-    payload.name = name
-  }
-  if (changed('instructions')) {
-    const instructions = form.instructions.trim()
-    if (instructions.length < 10 || instructions.length > 20000)
-      throw new Error('Instructions must be 10–20,000 characters.')
-    payload.instructions = instructions
-  }
-  if (changed('allowAnonymous')) payload.allowAnonymous = form.allowAnonymous
+  if (changed('name')) payload.name = bounded(form.name, 'Name', 2, 120)
+  if (changed('instructions'))
+    payload.instructions = bounded(
+      form.instructions,
+      'Instructions',
+      10,
+      20000
+    )
+  for (const key of verbatim)
+    if (changed(key)) Object.assign(payload, { [key]: form[key] })
   if (changed('greetingText'))
     payload.greetingText = form.greetingText.trim() || null
   if (changed('maxResponses'))
-    payload.maxResponses = form.maxResponses
-      ? integer(form.maxResponses, 'Conversation limit', 1, 500)
-      : null
+    payload.maxResponses = limit(form.maxResponses, 'Conversation limit', 500)
   if (changed('maxAgentResponses'))
-    payload.maxAgentResponses = form.maxAgentResponses
-      ? integer(form.maxAgentResponses, 'Agent limit', 1, 100000)
-      : null
-  if (changed('quickSuggestionsMode'))
-    payload.quickSuggestionsMode = form.quickSuggestionsMode
-  if (changed('retrievalStrategy'))
-    payload.retrievalStrategy = form.retrievalStrategy
+    payload.maxAgentResponses = limit(
+      form.maxAgentResponses,
+      'Agent limit',
+      100000
+    )
   if (before && changed('memoryEnabled'))
     payload.memoryEnabled = form.memoryEnabled
-  if (changed('mode')) payload.mode = form.mode
   if (
     form.mode === 'collector' &&
     (changed('collectionFields') || changed('mode'))
-  ) {
-    if (!form.collectionFields.length)
-      throw new Error('Add a field to collect.')
-    payload.collectionFields = form.collectionFields.map((field, order) => {
-      const label = field.label.trim()
-      if (!label) throw new Error('Every field needs a label.')
-      if (field.type !== 'choice') {
-        const cleaned = { ...field, label, order }
-        delete cleaned.choices
-        return cleaned
-      }
-      const choices =
-        field.choices?.map(value => value.trim()).filter(Boolean) ?? []
-      if (new Set(choices).size < 2)
-        throw new Error('Add two or more distinct choices.')
-      return { ...field, label, order, choices }
-    })
-  }
-  if (changed('notificationConfig')) {
-    const { enabled, events, inApp, email, webhook } = form.notificationConfig
-    if (enabled && !events.length)
-      throw new Error('Select at least one notification event.')
-    if (enabled && !inApp.enabled && !email.enabled && !webhook.enabled)
-      throw new Error('Enable an alert channel.')
-    payload.notificationConfig = {
-      enabled,
-      events,
-      inApp,
-      email,
-      webhook: { enabled: webhook.enabled, url: webhook.url }
-    }
-  }
+  )
+    payload.collectionFields = collectionPayload(form.collectionFields)
+  if (changed('notificationConfig'))
+    payload.notificationConfig = notificationPayload(form.notificationConfig)
   return payload
 }
 
