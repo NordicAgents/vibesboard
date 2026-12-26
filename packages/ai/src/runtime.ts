@@ -394,8 +394,7 @@ async function runAgentStreamWithSpec({
 
   // For non-Google providers: pass toolkit as Vercel AI SDK tools so models
   // that support tool calling (Anthropic, OpenAI) can use file_search etc.
-  const { tool: aiTool } = await import('ai')
-  const { z } = await import('zod')
+  const { tool: aiTool, jsonSchema } = await import('ai')
 
   const sdkTools: Record<string, any> = {}
   if (!isGoogle) {
@@ -404,7 +403,13 @@ async function runAgentStreamWithSpec({
       if (!executor) continue
       sdkTools[fn.name] = aiTool({
         description: fn.description ?? fn.name,
-        inputSchema: z.record(z.unknown()),
+        // Written out rather than `z.record(...)`: the AI SDK closes Zod 4
+        // records with `additionalProperties: false`, which tells the model the
+        // tool takes no arguments.
+        inputSchema: jsonSchema<Record<string, unknown>>({
+          type: 'object',
+          additionalProperties: {},
+        }),
         execute: async (args) => {
           try {
             const result = await executor(args as Record<string, any>, { fileContext: toolContext?.fileContext ?? effectiveContext })
