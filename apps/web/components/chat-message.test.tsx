@@ -27,11 +27,17 @@ describe('ChatMessage markdown', () => {
     expect(render('Before\n\n$$\nE = mc')).toContain('E = mc')
   })
 
-  it('renders inline math', () => {
-    const html = render('The sum $a + b$ is known')
+  it('renders inline $$ math', () => {
+    const html = render('The sum $$a + b$$ is known')
 
     expect(html).toContain('a + b')
-    expect(html).not.toContain('$a')
+    expect(html).not.toContain('$')
+  })
+
+  it('keeps the dollar signs in prices', () => {
+    expect(render('Plans cost $5 and $10 per month')).toContain(
+      'Plans cost $5 and $10 per month'
+    )
   })
 
   it('renders GFM tables', () => {

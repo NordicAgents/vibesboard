@@ -90,7 +90,12 @@ const ChatMarkdown = ({
         ? 'prose-invert'
         : 'dark:prose-invert prose-headings:font-sans prose-headings:font-medium'
     )}
-    remarkPlugins={[remarkGfm, remarkMath]}
+    remarkPlugins={[
+      remarkGfm,
+      // Only $$ marks math. With single dollars on, "$5 and $10" is read as a
+      // formula and loses its dollar signs.
+      [remarkMath, { singleDollarTextMath: false }]
+    ]}
     components={{
       p({ children }) {
         return <p className="mb-1.5 leading-[1.65] last:mb-0">{children}</p>
