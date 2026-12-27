@@ -29,3 +29,6 @@ jobs:
             GPL-2.0-only, GPL-2.0-or-later,
             GPL-3.0-only, GPL-3.0-or-later,
             SSPL-1.0
+          # node-forge (pulled in by the Expo CLI in apps/mobile) is dual-licensed
+          # "BSD-3-Clause OR GPL-2.0"; we use it under BSD-3-Clause.
+          allow-dependencies-licenses: pkg:npm/node-forge
