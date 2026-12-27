@@ -25,6 +25,15 @@ The workflow uses GitHub deployment environments: `dev` may deploy only to
 reviewers for production after the repository is public or the organisation
 plan supports environment reviewers.
 
+### Pausing staging
+
+To save money, stop the staging Postgres VM and set the `STAGING_DEPLOY_PAUSED`
+repository variable to `true`. Pushes to `dev` then skip the deploy instead of
+failing, and releases to `main` go to production without a staging trial.
+
+To resume, start the VM, delete the variable and run the deploy workflow on
+`dev`.
+
 ### Repository variables
 
 Environment-specific resource names live in GitHub **Actions variables**
@@ -42,6 +51,7 @@ workflow fails with a named error if one is missing. Required:
 | `STAGING_S3_BUCKET`       | Staging storage bucket                                     |
 | `NOTIFICATION_EMAIL_FROM` | From-header for notification email, e.g. `App <no-reply@…>` |
 | `MONTHLY_MESSAGE_LIMIT`   | Optional soft monthly workspace message cap; blank means unlimited |
+| `STAGING_DEPLOY_PAUSED`   | Optional; `true` skips staging deploys and migrations |
 
 Credentials and endpoints (WIF provider, project id, database URLs, app URLs)
 remain in Actions **secrets**, as before.
