@@ -24,7 +24,12 @@ jobs:
     name: Migrate database
     # Applies Drizzle migrations to the target env's Postgres VM over an IAP TCP
     # tunnel before the service deploys. Runs for both staging (dev) and prod (main).
-    if: github.ref_name == 'dev' || github.ref_name == 'main'
+    # Set the STAGING_DEPLOY_PAUSED repository variable to 'true' while the
+    # staging database is switched off. Every later job depends on this one, so
+    # they are skipped too. Production is never paused.
+    if: >-
+      github.ref_name == 'main' ||
+      (github.ref_name == 'dev' && vars.STAGING_DEPLOY_PAUSED != 'true')
     # Public repositories receive free GitHub-hosted standard runners. Keeping
     # deployments here avoids exposing the persistent self-hosted fleet.
     runs-on: ubuntu-latest
