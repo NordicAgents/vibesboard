@@ -23,6 +23,7 @@ import { AgentCreationSuccess } from './agent-creation-success'
 import { QuickSuggestions } from '@/components/quick-suggestions'
 import { ACCEPTED_UPLOAD_FILE_TYPES } from '@/lib/file-upload'
 import { extractWebsiteUrls } from '@/lib/website-url'
+import { isAgentDraftReady } from '@/lib/first-run'
 
 const STARTER_PROMPTS = [
   'Customer support agent for my business',
@@ -322,13 +323,7 @@ export function AgentCreatorChat({
 
   const isUploading = attachedFiles.some(f => f.status === 'uploading')
 
-  const isReadyToCreate =
-    !!formData.name &&
-    formData.name.length >= 2 &&
-    !!formData.instructions &&
-    formData.instructions.length >= 10 &&
-    !!formData.greetingText &&
-    formData.greetingText.length > 0
+  const isReadyToCreate = isAgentDraftReady(formData)
 
   const handleCreateAgent = async () => {
     if (!formData.name || !formData.instructions || !formData.greetingText) {
@@ -377,6 +372,12 @@ export function AgentCreatorChat({
           maxAgentResponses,
           quickSuggestionsMode: formData.quickSuggestionsMode ?? 'smart',
           quickSuggestionsCount: formData.quickSuggestionsCount ?? 4,
+          retrievalStrategy: formData.retrievalStrategy ?? 'direct',
+          ...(mode === 'collector' && {
+            collectionFields: (formData.collectionFields ?? []).filter(field =>
+              field.label.trim()
+            )
+          }),
           ...(formData.bookingConfig !== undefined && {
             bookingConfig: formData.bookingConfig
           })

@@ -7,6 +7,7 @@ import {
   deleteTenant,
   getTenantBranding
 } from '@vibesboard/tenants'
+import { validateTenantSlug } from '@/lib/validations'
 
 export const runtime = 'nodejs'
 
@@ -50,7 +51,49 @@ export async function PUT(req: Request, { params }: RouteParams) {
     )
   }
 
-  const tenant = await updateTenant(getMigrateDb(), id, { name, slug, status })
+  // Only what changes is checked, so an older name or address never stops an
+  // operator from suspending a workspace.
+  const current = await getTenantDetail(getMigrateDb(), id)
+  if (!current) {
+    return NextResponse.json({ error: 'Tenant not found' }, { status: 404 })
+  }
+  if (
+    name !== undefined &&
+    name !== current.tenant.name &&
+    (typeof name !== 'string' || name.trim().length < 2 || name.length > 100)
+  ) {
+    return NextResponse.json(
+      { error: 'Name must be 2-100 characters' },
+      { status: 400 }
+    )
+  }
+  if (
+    slug !== undefined &&
+    slug !== current.tenant.slug &&
+    (typeof slug !== 'string' || !validateTenantSlug(slug))
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          'Address must be 3-50 lowercase letters, numbers or hyphens, and not a name the app already uses'
+      },
+      { status: 400 }
+    )
+  }
+
+  let tenant
+  try {
+    tenant = await updateTenant(getMigrateDb(), id, { name, slug, status })
+  } catch (error) {
+    const code =
+      (error as { code?: string }).code ??
+      (error as { cause?: { code?: string } }).cause?.code
+    if (code !== '23505') throw error
+    return NextResponse.json(
+      { error: 'Another workspace already uses that address' },
+      { status: 409 }
+    )
+  }
   if (!tenant) {
     return NextResponse.json({ error: 'Tenant not found' }, { status: 404 })
   }

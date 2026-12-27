@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireWorkspace } from '@/lib/auth/workspace'
 import { isFeatureEnabled } from '@vibesboard/policy/features'
 import { connectByoaAccount } from '@vibesboard/channel-whatsapp/accounts'
+import { trackActivity } from '@/lib/activity'
 
 export const runtime = 'nodejs'
 
@@ -95,6 +96,13 @@ export async function POST(request: NextRequest) {
     })
 
     // Return account without encrypted secrets
+    await trackActivity({
+      action: 'channel.connected',
+      userId: authResult.user.id,
+      tenantId,
+      detail: 'whatsapp'
+    })
+
     const {
       accessToken: _token,
       metaAppSecret: _secret,

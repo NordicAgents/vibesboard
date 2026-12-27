@@ -21,6 +21,7 @@ import { isLegacyUserFileKey } from '@vibesboard/adapter-s3'
 import { recordAgentVersion } from '@vibesboard/agents/versioning'
 import { sealNotificationConfig } from '@vibesboard/agents/notification-secret'
 import { toPublicAgentResponse } from '@/lib/public-agent'
+import { trackActivity } from '@/lib/activity'
 
 export const runtime = 'nodejs'
 
@@ -221,6 +222,13 @@ export async function POST(req: Request) {
       { status: 500 }
     )
   }
+
+  await trackActivity({
+    action: 'agent.created',
+    userId: user.id,
+    tenantId,
+    detail: 'form'
+  })
 
   const agent = mapAgentDoc(toAgentRecord(inserted, tenantSlug))
 

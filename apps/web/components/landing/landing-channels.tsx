@@ -13,7 +13,7 @@ export function LandingChannels() {
   return (
     <LandingSection
       id="channels"
-      label="[03] Channels & inbox"
+      label="Channels & inbox"
       heading={LANDING_CHANNELS_HEADING}
       description={LANDING_CHANNELS_BODY}
       contentClassName="grid gap-10 lg:grid-cols-2 lg:items-center lg:gap-16"

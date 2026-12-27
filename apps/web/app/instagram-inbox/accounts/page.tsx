@@ -21,6 +21,7 @@ import { ConnectInstagramButton } from '@/components/instagram-inbox/connect-ins
 import { ConnectApiKeyDialog } from '@/components/instagram-inbox/connect-api-key-dialog'
 import { ConnectByoaDialog } from '@/components/instagram-inbox/connect-byoa-dialog'
 import { useTenantFeatures } from '@/hooks/use-tenant-features'
+import { ConnectOptions } from '@/components/connect-options'
 import { Instagram, Trash2, Key, Building2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -140,9 +141,9 @@ export default function InstagramInboxAccountsPage() {
       render: (account: InboxAccount) => {
         const method = account.connectionMethod || 'oauth'
         const labels: Record<string, string> = {
-          oauth: 'OAuth',
-          api_key: 'API Key',
-          byoa: 'BYOA'
+          oauth: 'One-click',
+          api_key: 'Access token',
+          byoa: 'Own Meta app'
         }
         return <Badge variant="secondary">{labels[method] || method}</Badge>
       }
@@ -189,42 +190,48 @@ export default function InstagramInboxAccountsPage() {
     }
   ]
 
+  // The one-click button needs a Meta login configuration; without it, show
+  // the manual methods instead of a button that can only fail.
+  const oneClick =
+    isEnabled('INSTAGRAM_INBOX_OAUTH') &&
+    !!process.env.NEXT_PUBLIC_FB_LOGIN_CONFIG_ID
+
+  const connectOptions = tenantId ? (
+    <ConnectOptions
+      primary={
+        oneClick ? (
+          <ConnectInstagramButton
+            tenantId={tenantId}
+            onSuccess={fetchAccounts}
+          />
+        ) : null
+      }
+      others={
+        <>
+          {isEnabled('INSTAGRAM_INBOX_API_KEY') && (
+            <Button variant="outline" onClick={() => setApiKeyDialogOpen(true)}>
+              <Key className="mr-2 size-4" />
+              Use an access token
+            </Button>
+          )}
+          {isEnabled('INSTAGRAM_INBOX_BYOA') && (
+            <Button variant="outline" onClick={() => setByoaDialogOpen(true)}>
+              <Building2 className="mr-2 size-4" />
+              Use my own Meta app
+            </Button>
+          )}
+        </>
+      }
+    />
+  ) : null
+
   return (
     <FacebookSDKProvider>
       <div className="container max-w-5xl py-6">
         <PageHeader
           title="Instagram Accounts"
           description="Connect your Instagram Business Account via Meta to manage conversations."
-          actions={
-            tenantId && !featuresLoading ? (
-              <div className="flex items-center gap-2">
-                {isEnabled('INSTAGRAM_INBOX_BYOA') && (
-                  <Button
-                    variant="outline"
-                    onClick={() => setByoaDialogOpen(true)}
-                  >
-                    <Building2 className="mr-2 size-4" />
-                    Connect via BYOA
-                  </Button>
-                )}
-                {isEnabled('INSTAGRAM_INBOX_API_KEY') && (
-                  <Button
-                    variant="outline"
-                    onClick={() => setApiKeyDialogOpen(true)}
-                  >
-                    <Key className="mr-2 size-4" />
-                    Connect via API Key
-                  </Button>
-                )}
-                {isEnabled('INSTAGRAM_INBOX_OAUTH') && (
-                  <ConnectInstagramButton
-                    tenantId={tenantId}
-                    onSuccess={fetchAccounts}
-                  />
-                )}
-              </div>
-            ) : undefined
-          }
+          actions={tenantId && !featuresLoading ? connectOptions : undefined}
         />
 
         {!loading && accounts.length === 0 ? (
@@ -232,36 +239,7 @@ export default function InstagramInboxAccountsPage() {
             icon={Instagram}
             title="No accounts connected"
             description="Connect your Instagram Business Account to start receiving and replying to customer messages."
-            action={
-              tenantId && !featuresLoading ? (
-                <div className="flex items-center gap-2">
-                  {isEnabled('INSTAGRAM_INBOX_BYOA') && (
-                    <Button
-                      variant="outline"
-                      onClick={() => setByoaDialogOpen(true)}
-                    >
-                      <Building2 className="mr-2 size-4" />
-                      Connect via BYOA
-                    </Button>
-                  )}
-                  {isEnabled('INSTAGRAM_INBOX_API_KEY') && (
-                    <Button
-                      variant="outline"
-                      onClick={() => setApiKeyDialogOpen(true)}
-                    >
-                      <Key className="mr-2 size-4" />
-                      Connect via API Key
-                    </Button>
-                  )}
-                  {isEnabled('INSTAGRAM_INBOX_OAUTH') && (
-                    <ConnectInstagramButton
-                      tenantId={tenantId}
-                      onSuccess={fetchAccounts}
-                    />
-                  )}
-                </div>
-              ) : undefined
-            }
+            action={tenantId && !featuresLoading ? connectOptions : undefined}
           />
         ) : (
           <DataTable

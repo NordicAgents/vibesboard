@@ -225,6 +225,13 @@
       "when": 1798251000000,
       "tag": "0031_mobile_push_queue",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798376124780,
+      "tag": "0032_activity_events",
+      "breakpoints": true
     }
   ]
 }

@@ -110,7 +110,7 @@ test.describe('Agent Creation — list page', () => {
     // The sidebar links to the same href, so filter on the instructions — only
     // the grid card (app/agents/page.tsx CardDescription) renders those.
     const card = page
-      .locator(`a[href="/agents/${listAgentId}?tab=configure"]`)
+      .locator(`a[href="/agents/${listAgentId}?edit=1"]`)
       .filter({ hasText: LIST_AGENT_INSTRUCTIONS })
     await expect(card).toHaveCount(1)
     await expect(card).toContainText(LIST_AGENT_NAME)
@@ -135,7 +135,7 @@ test.describe('Agent Creation — list page', () => {
     // loading skeleton → empty-state transition.
     await expect(
       page
-        .locator(`a[href="/agents/${listAgentId}?tab=configure"]`)
+        .locator(`a[href="/agents/${listAgentId}?edit=1"]`)
         .filter({ hasText: LIST_AGENT_INSTRUCTIONS }),
     ).toHaveCount(1)
 

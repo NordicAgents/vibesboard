@@ -24,6 +24,7 @@ import {
   dispatchAgentNotification,
   mapCompletionToEvent
 } from '@vibesboard/agents/notifications'
+import { isTenantSuspended } from '@vibesboard/adapter-postgres/tenant-status'
 
 export interface ChatwootMessagePayload {
   conversationId: number
@@ -60,6 +61,8 @@ export async function handleChatwootMessage(
 ): Promise<void> {
   const { conversationId, content, accountId } = payload
   const externalId = `chatwoot:${accountId}:${conversationId}`
+
+  if (await isTenantSuspended(agent.tenantId!)) return
 
   console.log('[chatwoot] Processing authenticated message')
 

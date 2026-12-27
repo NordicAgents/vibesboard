@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
+import { isLimitedWorkspace } from '@/lib/platform-mode'
 import {
   requireTenantMember,
-  requireTenantAdmin
+  requireTenantManager
 } from '@/lib/auth/route-handler'
 import { getMigrateDb } from '@vibesboard/adapter-postgres/client'
 import {
@@ -17,6 +18,7 @@ import {
   resolveEffectiveBranding,
   type BaseBranding
 } from '@/lib/base-branding'
+import { trackActivity } from '@/lib/activity'
 
 export const runtime = 'nodejs'
 
@@ -36,7 +38,8 @@ function toResolverInput(
 
 export async function GET(req: Request, { params }: RouteParams) {
   const { id: tenantId } = await params
-  const auth = await requireTenantMember(tenantId)
+  const manager = await requireTenantManager(tenantId)
+  const auth = manager.ok ? manager : await requireTenantMember(tenantId)
   if (!auth.ok) return auth.response
 
   const db = getMigrateDb()
@@ -134,7 +137,7 @@ function computeOverrides(
 
 export async function PUT(req: Request, { params }: RouteParams) {
   const { id: tenantId } = await params
-  const auth = await requireTenantAdmin(tenantId)
+  const auth = await requireTenantManager(tenantId)
   if (!auth.ok) return auth.response
 
   const body = await req.json()
@@ -151,7 +154,7 @@ export async function PUT(req: Request, { params }: RouteParams) {
   if (!tenant) {
     return NextResponse.json({ error: 'Tenant not found' }, { status: 404 })
   }
-  if (tenant.isPersonal) {
+  if (isLimitedWorkspace(tenant.isPersonal)) {
     return NextResponse.json(
       { error: 'Branding is not configurable for personal workspaces' },
       { status: 403 }
@@ -204,6 +207,12 @@ export async function PUT(req: Request, { params }: RouteParams) {
   const overrides = computeOverrides(next, baseBranding)
 
   await upsertTenantBranding(db, tenantId, { ...next, overrides })
+
+  await trackActivity({
+    action: 'branding.updated',
+    userId: auth.user.id,
+    tenantId
+  })
 
   const effective = resolveEffectiveBranding(
     {

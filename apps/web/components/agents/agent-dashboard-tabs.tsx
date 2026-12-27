@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
 import { AgentSetupTab } from '@/components/agents/agent-setup-tab'
+import { AgentTestButton } from '@/components/agents/agent-test-button'
 import { AgentKnowledgeTab } from '@/components/agents/agent-knowledge-tab'
 import { AgentNotificationSettings } from '@/components/agents/agent-notification-settings'
 import { AgentReviewsTab } from '@/components/agents/agent-reviews-tab'
@@ -122,6 +123,11 @@ export function AgentDashboardTabs({
             <p className="text-xs uppercase text-muted-foreground">Agent</p>
             <h2 className="text-lg font-semibold">{agent.name}</h2>
           </div>
+          <AgentTestButton
+            agentId={agent.id}
+            size="sm"
+            className="ml-auto mr-3"
+          />
           {onSwitchToFocus && (
             <button
               onClick={onSwitchToFocus}

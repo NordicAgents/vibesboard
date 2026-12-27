@@ -7,6 +7,7 @@ import { getMigrateDb } from '@vibesboard/adapter-postgres/client'
 import * as schema from '@vibesboard/adapter-postgres/schema'
 import { usageCounters } from '@vibesboard/adapter-postgres/schema'
 import type { PlanId, UsageSource } from '@vibesboard/contracts'
+import { isTenantSuspended } from '@vibesboard/adapter-postgres/tenant-status'
 
 export type { UsageSource }
 
@@ -28,6 +29,8 @@ export interface RecordUsageParams {
 }
 
 export interface UsageLimitResult {
+  /** An operator has suspended this workspace. */
+  suspended?: boolean
   allowed: boolean
   remaining: number
   limit: number
@@ -169,9 +172,13 @@ export async function checkUsageLimit(
   tenantId: string,
   db: Db = getMigrateDb()
 ): Promise<UsageLimitResult> {
-  const usage = await getUsage({ tenantId, db })
+  const [usage, suspended] = await Promise.all([
+    getUsage({ tenantId, db }),
+    isTenantSuspended(tenantId, () => db)
+  ])
   return {
-    allowed: usage.messages < usage.limit,
+    allowed: !suspended && usage.messages < usage.limit,
+    ...(suspended ? { suspended: true } : {}),
     remaining: Number.isFinite(usage.limit)
       ? Math.max(0, usage.limit - usage.messages)
       : Number.POSITIVE_INFINITY,

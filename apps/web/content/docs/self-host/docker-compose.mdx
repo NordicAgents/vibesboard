@@ -97,6 +97,10 @@ once Postgres reports healthy.
 
 ## Granting the first super admin
 
+Self-hosted installs run as a simple app: one workspace per account, no platform
+administration. You only need this section if you run a shared platform for many
+organisations, which you turn on with `VIBESBOARD_MULTI_TENANT=true`.
+
 Nothing in the product sets `users.is_super_admin`, so the admin panel is
 unreachable on a fresh deployment until you grant it out of band. Sign up
 through the app first — the account has to exist — then:

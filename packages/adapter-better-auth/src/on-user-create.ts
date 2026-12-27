@@ -2,6 +2,7 @@ import { uuidv7 } from 'uuidv7'
 import { eq } from 'drizzle-orm'
 import { createMigrateClient } from '@vibesboard/adapter-postgres/client'
 import { tenants, tenantMembers } from '@vibesboard/adapter-postgres/schema'
+import { RESERVED_SLUGS } from '@vibesboard/adapter-postgres/reserved-slugs'
 
 /**
  * After-create hook. Better Auth has just inserted a new `users` row.
@@ -39,7 +40,7 @@ export async function onUserCreateAfter(
       .from(tenants)
       .where(eq(tenants.slug, slug))
       .limit(1)
-    if (collision.length === 0) break
+    if (collision.length === 0 && !RESERVED_SLUGS.has(slug)) break
     suffix++
     slug = `${base}-${suffix}`
   }

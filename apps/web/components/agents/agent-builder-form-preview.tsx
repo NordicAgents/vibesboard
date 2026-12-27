@@ -25,11 +25,15 @@ import { cn } from '@vibesboard/utils'
 import {
   type AgentToolType,
   type AgentMode,
-  type RetrievalStrategy
+  type RetrievalStrategy,
+  type CollectionField
 } from '@vibesboard/contracts'
 import type { AgentBookingConfig } from '@vibesboard/contracts'
 import { BUILTIN_AGENT_TOOLS } from '@vibesboard/agents/constants'
 import { getBookingConfigSummary } from '@vibesboard/agents/booking-defaults'
+import { isAgentDraftReady } from '@/lib/first-run'
+import { AgentTemplateCards } from './agent-template-cards'
+import { CollectionFieldsEditor } from './collection-fields-editor'
 
 export interface AgentFormData {
   name?: string
@@ -46,6 +50,7 @@ export interface AgentFormData {
   quickSuggestionsCount?: number
   retrievalStrategy?: RetrievalStrategy
   bookingConfig?: AgentBookingConfig
+  collectionFields?: CollectionField[]
 }
 
 const RETRIEVAL_OPTIONS: {
@@ -97,13 +102,7 @@ export function AgentBuilderFormPreview({
     return fields
   }, [formData])
 
-  const isValid =
-    formData.name &&
-    formData.name.length >= 2 &&
-    formData.instructions &&
-    formData.instructions.length >= 10 &&
-    formData.greetingText &&
-    formData.greetingText.length > 0
+  const isValid = isAgentDraftReady(formData)
 
   const toolOptions = Object.values(BUILTIN_AGENT_TOOLS)
   const quickSuggestionsMode = formData.quickSuggestionsMode ?? 'smart'
@@ -139,11 +138,167 @@ export function AgentBuilderFormPreview({
           )}
         </div>
         <p className="mt-1 font-switzer text-sm text-gray-secondary">
-          Live preview of your agent
+          Pick a starting point, or just tell the chat what you need
         </p>
       </div>
 
       <div className="flex-1 space-y-4">
+        <AgentTemplateCards
+          onApply={(defaults, template) =>
+            defaults &&
+            onFormChange({
+              ...formData,
+              ...defaults,
+              name: formData.name || template.name
+            })
+          }
+        />
+
+        {/* Agent Mode Selection */}
+        <Card
+          className={cn(
+            'transition-all duration-500',
+            animatedFields.has('mode') && 'ring-2 ring-primary/20'
+          )}
+        >
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium">
+              What should it do?
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex gap-2">
+              <Badge
+                variant={
+                  formData.mode !== 'collector' ? 'default' : 'secondary'
+                }
+                className={cn(
+                  'flex-1 cursor-pointer justify-center py-2 transition-all',
+                  formData.mode !== 'collector' &&
+                    'bg-primary text-primary-foreground'
+                )}
+                onClick={() =>
+                  onFormChange({
+                    ...formData,
+                    mode: 'provider'
+                  })
+                }
+              >
+                Answers questions
+              </Badge>
+              <Badge
+                variant={
+                  formData.mode === 'collector' ? 'default' : 'secondary'
+                }
+                className={cn(
+                  'flex-1 cursor-pointer justify-center py-2 transition-all',
+                  formData.mode === 'collector' &&
+                    'bg-primary text-primary-foreground'
+                )}
+                onClick={() =>
+                  onFormChange({
+                    ...formData,
+                    mode: 'collector'
+                  })
+                }
+              >
+                Collects details
+              </Badge>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {formData.mode === 'collector'
+                ? 'It asks people for information, such as contact details or feedback.'
+                : 'It answers questions using what you tell it.'}
+            </p>
+            {formData.mode === 'collector' && (
+              <CollectionFieldsEditor
+                fields={formData.collectionFields ?? []}
+                onChange={collectionFields =>
+                  onFormChange({ ...formData, collectionFields })
+                }
+              />
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Website */}
+        <Card
+          className={cn(
+            'transition-all duration-500',
+            animatedFields.has('sourceUrls') && 'ring-2 ring-primary/20'
+          )}
+        >
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium">Your website</CardTitle>
+            <CardDescription className="text-xs">
+              Optional. The agent reads these pages (up to 5).
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-1.5">
+              {(formData.sourceUrls ?? []).map((url, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center gap-2 rounded border bg-card px-2 py-1.5"
+                >
+                  <span className="flex-1 truncate text-xs">{url}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = (formData.sourceUrls ?? []).filter(
+                        (_, i) => i !== idx
+                      )
+                      onFormChange({ ...formData, sourceUrls: next })
+                    }}
+                    className="shrink-0 text-muted-foreground hover:text-destructive"
+                  >
+                    <IconX className="size-3.5" />
+                  </button>
+                </div>
+              ))}
+              {(formData.sourceUrls?.length ?? 0) < 5 && (
+                <form
+                  onSubmit={e => {
+                    e.preventDefault()
+                    const input = e.currentTarget.elements.namedItem(
+                      'newUrl'
+                    ) as HTMLInputElement
+                    const value = input?.value?.trim()
+                    if (!value) return
+                    try {
+                      new URL(value)
+                    } catch {
+                      return
+                    }
+                    const current = formData.sourceUrls ?? []
+                    if (current.includes(value) || current.length >= 5) return
+                    onFormChange({
+                      ...formData,
+                      sourceUrls: [...current, value]
+                    })
+                    input.value = ''
+                  }}
+                  className="flex items-center gap-1.5"
+                >
+                  <Input
+                    name="newUrl"
+                    placeholder="https://example.com"
+                    className="h-8 flex-1 font-switzer text-xs"
+                  />
+                  <Button
+                    type="submit"
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 px-2"
+                  >
+                    <IconPlus className="size-3.5" />
+                  </Button>
+                </form>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Name Field */}
         <Card
           className={cn(
@@ -183,7 +338,7 @@ export function AgentBuilderFormPreview({
         >
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-sm font-medium">
-              Instructions
+              What should it know?
               {formData.instructions && (
                 <IconCheck className="size-4 text-green-600" />
               )}
@@ -196,6 +351,7 @@ export function AgentBuilderFormPreview({
                 onFormChange({ ...formData, instructions: e.target.value })
               }
               placeholder="Describe how the agent should behave..."
+              aria-label="Instructions"
               rows={6}
               className="font-switzer"
             />
@@ -235,128 +391,6 @@ export function AgentBuilderFormPreview({
           </CardContent>
         </Card>
 
-        {/* Tools Selection */}
-        <Card
-          className={cn(
-            'transition-all duration-500',
-            animatedFields.has('tools') && 'ring-2 ring-primary/20'
-          )}
-        >
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium">Tools</CardTitle>
-            <CardDescription className="text-xs">
-              AI-suggested tools for your agent
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex flex-wrap gap-2">
-              {toolOptions.map(tool => {
-                const isSelected = formData.tools?.includes(
-                  tool.id as AgentToolType
-                )
-                return (
-                  <Badge
-                    key={tool.id}
-                    variant={isSelected ? 'default' : 'secondary'}
-                    className={cn(
-                      'cursor-pointer transition-all',
-                      isSelected && 'bg-primary text-primary-foreground'
-                    )}
-                    onClick={() => {
-                      const currentTools = formData.tools || []
-                      const newTools = isSelected
-                        ? currentTools.filter(t => t !== tool.id)
-                        : [...currentTools, tool.id as AgentToolType]
-                      onFormChange({ ...formData, tools: newTools })
-                    }}
-                  >
-                    {tool.name}
-                  </Badge>
-                )
-              })}
-            </div>
-
-            {/* Source URLs — inline under tools */}
-            <div
-              className={cn(
-                'rounded-md border bg-muted/50 p-3 transition-all duration-500',
-                animatedFields.has('sourceUrls') && 'ring-2 ring-primary/20'
-              )}
-            >
-              <p className="mb-1.5 flex items-center gap-2 text-xs font-medium">
-                Source URLs
-                {(formData.sourceUrls?.length ?? 0) > 0 && (
-                  <IconCheck className="size-3.5 text-green-600" />
-                )}
-                <span className="font-normal text-muted-foreground">
-                  (pre-fetched into context, max 5)
-                </span>
-              </p>
-              <div className="space-y-1.5">
-                {(formData.sourceUrls ?? []).map((url, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center gap-2 rounded border bg-card px-2 py-1.5"
-                  >
-                    <span className="flex-1 truncate text-xs">{url}</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = (formData.sourceUrls ?? []).filter(
-                          (_, i) => i !== idx
-                        )
-                        onFormChange({ ...formData, sourceUrls: next })
-                      }}
-                      className="shrink-0 text-muted-foreground hover:text-destructive"
-                    >
-                      <IconX className="size-3.5" />
-                    </button>
-                  </div>
-                ))}
-                {(formData.sourceUrls?.length ?? 0) < 5 && (
-                  <form
-                    onSubmit={e => {
-                      e.preventDefault()
-                      const input = e.currentTarget.elements.namedItem(
-                        'newUrl'
-                      ) as HTMLInputElement
-                      const value = input?.value?.trim()
-                      if (!value) return
-                      try {
-                        new URL(value)
-                      } catch {
-                        return
-                      }
-                      const current = formData.sourceUrls ?? []
-                      if (current.includes(value) || current.length >= 5) return
-                      onFormChange({
-                        ...formData,
-                        sourceUrls: [...current, value]
-                      })
-                      input.value = ''
-                    }}
-                    className="flex items-center gap-1.5"
-                  >
-                    <Input
-                      name="newUrl"
-                      placeholder="https://example.com"
-                      className="h-8 flex-1 font-switzer text-xs"
-                    />
-                    <Button
-                      type="submit"
-                      size="sm"
-                      variant="ghost"
-                      className="h-8 px-2"
-                    >
-                      <IconPlus className="size-3.5" />
-                    </Button>
-                  </form>
-                )}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
         {/* Booking Setup */}
         {bookingSummary && (
           <Card
@@ -385,293 +419,6 @@ export function AgentBuilderFormPreview({
           </Card>
         )}
 
-        {/* Retrieval Strategy */}
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium">
-              File Retrieval Strategy
-            </CardTitle>
-            <CardDescription className="text-xs">
-              How the agent reads uploaded files
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-1.5">
-            {RETRIEVAL_OPTIONS.map(opt => {
-              const selected =
-                (formData.retrievalStrategy ?? 'direct') === opt.value
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() =>
-                    onFormChange({ ...formData, retrievalStrategy: opt.value })
-                  }
-                  className={cn(
-                    'flex w-full items-start gap-2.5 rounded-md border p-2.5 text-left transition-colors',
-                    selected
-                      ? 'border-primary bg-primary/5'
-                      : 'hover:border-muted-foreground/30 hover:bg-muted/40'
-                  )}
-                >
-                  <div
-                    className={cn(
-                      'mt-0.5 flex size-3.5 shrink-0 items-center justify-center rounded-full border',
-                      selected ? 'border-primary' : 'border-muted-foreground/40'
-                    )}
-                  >
-                    {selected && (
-                      <div className="size-1.5 rounded-full bg-primary" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <span className="text-xs font-medium">{opt.label}</span>
-                    <p className="text-[10px] text-muted-foreground">
-                      {opt.hint}
-                    </p>
-                  </div>
-                </button>
-              )
-            })}
-          </CardContent>
-        </Card>
-
-        {/* Agent Mode Selection */}
-        <Card
-          className={cn(
-            'transition-all duration-500',
-            animatedFields.has('mode') && 'ring-2 ring-primary/20'
-          )}
-        >
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium">Agent Mode</CardTitle>
-            <CardDescription className="text-xs">
-              Choose how your agent interacts with users
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex gap-2">
-              <Badge
-                variant={
-                  formData.mode !== 'collector' ? 'default' : 'secondary'
-                }
-                className={cn(
-                  'flex-1 cursor-pointer justify-center py-2 transition-all',
-                  formData.mode !== 'collector' &&
-                    'bg-primary text-primary-foreground'
-                )}
-                onClick={() =>
-                  onFormChange({
-                    ...formData,
-                    mode: 'provider'
-                  })
-                }
-              >
-                Info Provider
-              </Badge>
-              <Badge
-                variant={
-                  formData.mode === 'collector' ? 'default' : 'secondary'
-                }
-                className={cn(
-                  'flex-1 cursor-pointer justify-center py-2 transition-all',
-                  formData.mode === 'collector' &&
-                    'bg-primary text-primary-foreground'
-                )}
-                onClick={() =>
-                  onFormChange({
-                    ...formData,
-                    mode: 'collector'
-                  })
-                }
-              >
-                Info Collector
-              </Badge>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {formData.mode === 'collector'
-                ? 'Agent will gather information from users (e.g., surveys, feedback)'
-                : 'Agent will answer questions and provide information to users'}
-            </p>
-            <div className="space-y-3 pt-2">
-              <div>
-                <label className="text-xs font-medium text-muted-foreground">
-                  Max responses per session
-                </label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={500}
-                  value={formData.maxResponses ?? ''}
-                  onChange={e => {
-                    const val = parseInt(e.target.value, 10)
-                    onFormChange({
-                      ...formData,
-                      maxResponses: val > 0 ? val : null
-                    })
-                  }}
-                  className="mt-1 font-switzer"
-                  placeholder="Unlimited"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-medium text-muted-foreground">
-                  Max responses per agent
-                </label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={100000}
-                  value={formData.maxAgentResponses ?? ''}
-                  onChange={e => {
-                    const val = parseInt(e.target.value, 10)
-                    onFormChange({
-                      ...formData,
-                      maxAgentResponses: val > 0 ? val : null
-                    })
-                  }}
-                  className="mt-1 font-switzer"
-                  placeholder="Unlimited"
-                />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Quick Suggestions */}
-        <Card
-          className={cn(
-            'transition-all duration-500',
-            animatedFields.has('quickSuggestions') && 'ring-2 ring-primary/20'
-          )}
-        >
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium">
-              Quick suggestions
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Show 3–4 suggestion chips to help users reply faster
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex gap-2">
-              <Badge
-                variant={
-                  quickSuggestionsMode === 'off' ? 'default' : 'secondary'
-                }
-                className={cn(
-                  'flex-1 cursor-pointer justify-center py-2 transition-all',
-                  quickSuggestionsMode === 'off' &&
-                    'bg-primary text-primary-foreground'
-                )}
-                onClick={() =>
-                  onFormChange({
-                    ...formData,
-                    quickSuggestionsMode: 'off'
-                  })
-                }
-              >
-                Off
-              </Badge>
-              <Badge
-                variant={
-                  quickSuggestionsMode === 'smart' ? 'default' : 'secondary'
-                }
-                className={cn(
-                  'flex-1 cursor-pointer justify-center py-2 transition-all',
-                  quickSuggestionsMode === 'smart' &&
-                    'bg-primary text-primary-foreground'
-                )}
-                onClick={() =>
-                  onFormChange({
-                    ...formData,
-                    quickSuggestionsMode: 'smart',
-                    quickSuggestionsCount
-                  })
-                }
-              >
-                Smart
-              </Badge>
-              <Badge
-                variant={
-                  quickSuggestionsMode === 'always' ? 'default' : 'secondary'
-                }
-                className={cn(
-                  'flex-1 cursor-pointer justify-center py-2 transition-all',
-                  quickSuggestionsMode === 'always' &&
-                    'bg-primary text-primary-foreground'
-                )}
-                onClick={() =>
-                  onFormChange({
-                    ...formData,
-                    quickSuggestionsMode: 'always',
-                    quickSuggestionsCount
-                  })
-                }
-              >
-                Always
-              </Badge>
-            </div>
-
-            {quickSuggestionsMode !== 'off' && (
-              <div className="flex items-center justify-between pt-1">
-                <label className="text-xs font-medium text-muted-foreground">
-                  Suggestions count
-                </label>
-                <Select
-                  value={String(quickSuggestionsCount)}
-                  onValueChange={v =>
-                    onFormChange({
-                      ...formData,
-                      quickSuggestionsCount: Number(v)
-                    })
-                  }
-                >
-                  <SelectTrigger className="h-8 w-16">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {[1, 2, 3, 4, 5].map(n => (
-                      <SelectItem key={n} value={String(n)}>
-                        {n}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-
-            <p className="text-xs text-muted-foreground">
-              {quickSuggestionsMode === 'off'
-                ? 'No suggestions will be shown.'
-                : quickSuggestionsMode === 'always'
-                  ? `Show ${quickSuggestionsCount} suggestion chips after every reply.`
-                  : `Show ${quickSuggestionsCount} suggestion chips when helpful.`}
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Allow Anonymous */}
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="font-switzer text-sm font-medium text-black-primary dark:text-foreground">
-                  Allow anonymous chat
-                </p>
-                <p className="font-switzer text-xs text-gray-secondary">
-                  Users can chat without signing in
-                </p>
-              </div>
-              <Switch
-                checked={formData.allowAnonymous ?? true}
-                onCheckedChange={value =>
-                  onFormChange({ ...formData, allowAnonymous: value })
-                }
-              />
-            </div>
-          </CardContent>
-        </Card>
-
         {/* Files */}
         {formData.fileKeys && formData.fileKeys.length > 0 && (
           <Card>
@@ -691,6 +438,303 @@ export function AgentBuilderFormPreview({
             </CardContent>
           </Card>
         )}
+
+        {/* Advanced */}
+        <details className="group rounded-xl border p-3">
+          <summary className="cursor-pointer text-sm font-medium">
+            Advanced settings
+          </summary>
+          <div className="mt-3 space-y-4">
+            {/* Tools Selection */}
+            <Card
+              className={cn(
+                'transition-all duration-500',
+                animatedFields.has('tools') && 'ring-2 ring-primary/20'
+              )}
+            >
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-medium">Tools</CardTitle>
+                <CardDescription className="text-xs">
+                  Extra abilities. Most agents need none.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex flex-wrap gap-2">
+                  {toolOptions.map(tool => {
+                    const isSelected = formData.tools?.includes(
+                      tool.id as AgentToolType
+                    )
+                    return (
+                      <Badge
+                        key={tool.id}
+                        variant={isSelected ? 'default' : 'secondary'}
+                        className={cn(
+                          'cursor-pointer transition-all',
+                          isSelected && 'bg-primary text-primary-foreground'
+                        )}
+                        onClick={() => {
+                          const currentTools = formData.tools || []
+                          const newTools = isSelected
+                            ? currentTools.filter(t => t !== tool.id)
+                            : [...currentTools, tool.id as AgentToolType]
+                          onFormChange({ ...formData, tools: newTools })
+                        }}
+                      >
+                        {tool.name}
+                      </Badge>
+                    )
+                  })}
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Retrieval Strategy */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-medium">
+                  How it reads your files
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Leave on the default unless your files are large
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-1.5">
+                {RETRIEVAL_OPTIONS.map(opt => {
+                  const selected =
+                    (formData.retrievalStrategy ?? 'direct') === opt.value
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() =>
+                        onFormChange({
+                          ...formData,
+                          retrievalStrategy: opt.value
+                        })
+                      }
+                      className={cn(
+                        'flex w-full items-start gap-2.5 rounded-md border p-2.5 text-left transition-colors',
+                        selected
+                          ? 'border-primary bg-primary/5'
+                          : 'hover:border-muted-foreground/30 hover:bg-muted/40'
+                      )}
+                    >
+                      <div
+                        className={cn(
+                          'mt-0.5 flex size-3.5 shrink-0 items-center justify-center rounded-full border',
+                          selected
+                            ? 'border-primary'
+                            : 'border-muted-foreground/40'
+                        )}
+                      >
+                        {selected && (
+                          <div className="size-1.5 rounded-full bg-primary" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <span className="text-xs font-medium">{opt.label}</span>
+                        <p className="text-[10px] text-muted-foreground">
+                          {opt.hint}
+                        </p>
+                      </div>
+                    </button>
+                  )
+                })}
+              </CardContent>
+            </Card>
+
+            {/* Response limits */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-medium">
+                  Response limits
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3 pt-2">
+                  <div>
+                    <label className="text-xs font-medium text-muted-foreground">
+                      Max responses per session
+                    </label>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={500}
+                      value={formData.maxResponses ?? ''}
+                      onChange={e => {
+                        const val = parseInt(e.target.value, 10)
+                        onFormChange({
+                          ...formData,
+                          maxResponses: val > 0 ? val : null
+                        })
+                      }}
+                      className="mt-1 font-switzer"
+                      placeholder="Unlimited"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-muted-foreground">
+                      Max responses per agent
+                    </label>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={100000}
+                      value={formData.maxAgentResponses ?? ''}
+                      onChange={e => {
+                        const val = parseInt(e.target.value, 10)
+                        onFormChange({
+                          ...formData,
+                          maxAgentResponses: val > 0 ? val : null
+                        })
+                      }}
+                      className="mt-1 font-switzer"
+                      placeholder="Unlimited"
+                    />
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Quick Suggestions */}
+            <Card
+              className={cn(
+                'transition-all duration-500',
+                animatedFields.has('quickSuggestions') &&
+                  'ring-2 ring-primary/20'
+              )}
+            >
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-medium">
+                  Quick suggestions
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Show 3–4 suggestion chips to help users reply faster
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex gap-2">
+                  <Badge
+                    variant={
+                      quickSuggestionsMode === 'off' ? 'default' : 'secondary'
+                    }
+                    className={cn(
+                      'flex-1 cursor-pointer justify-center py-2 transition-all',
+                      quickSuggestionsMode === 'off' &&
+                        'bg-primary text-primary-foreground'
+                    )}
+                    onClick={() =>
+                      onFormChange({
+                        ...formData,
+                        quickSuggestionsMode: 'off'
+                      })
+                    }
+                  >
+                    Off
+                  </Badge>
+                  <Badge
+                    variant={
+                      quickSuggestionsMode === 'smart' ? 'default' : 'secondary'
+                    }
+                    className={cn(
+                      'flex-1 cursor-pointer justify-center py-2 transition-all',
+                      quickSuggestionsMode === 'smart' &&
+                        'bg-primary text-primary-foreground'
+                    )}
+                    onClick={() =>
+                      onFormChange({
+                        ...formData,
+                        quickSuggestionsMode: 'smart',
+                        quickSuggestionsCount
+                      })
+                    }
+                  >
+                    Smart
+                  </Badge>
+                  <Badge
+                    variant={
+                      quickSuggestionsMode === 'always'
+                        ? 'default'
+                        : 'secondary'
+                    }
+                    className={cn(
+                      'flex-1 cursor-pointer justify-center py-2 transition-all',
+                      quickSuggestionsMode === 'always' &&
+                        'bg-primary text-primary-foreground'
+                    )}
+                    onClick={() =>
+                      onFormChange({
+                        ...formData,
+                        quickSuggestionsMode: 'always',
+                        quickSuggestionsCount
+                      })
+                    }
+                  >
+                    Always
+                  </Badge>
+                </div>
+
+                {quickSuggestionsMode !== 'off' && (
+                  <div className="flex items-center justify-between pt-1">
+                    <label className="text-xs font-medium text-muted-foreground">
+                      Suggestions count
+                    </label>
+                    <Select
+                      value={String(quickSuggestionsCount)}
+                      onValueChange={v =>
+                        onFormChange({
+                          ...formData,
+                          quickSuggestionsCount: Number(v)
+                        })
+                      }
+                    >
+                      <SelectTrigger className="h-8 w-16">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {[1, 2, 3, 4, 5].map(n => (
+                          <SelectItem key={n} value={String(n)}>
+                            {n}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+
+                <p className="text-xs text-muted-foreground">
+                  {quickSuggestionsMode === 'off'
+                    ? 'No suggestions will be shown.'
+                    : quickSuggestionsMode === 'always'
+                      ? `Show ${quickSuggestionsCount} suggestion chips after every reply.`
+                      : `Show ${quickSuggestionsCount} suggestion chips when helpful.`}
+                </p>
+              </CardContent>
+            </Card>
+
+            {/* Allow Anonymous */}
+            <Card>
+              <CardContent className="pt-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-switzer text-sm font-medium text-black-primary dark:text-foreground">
+                      Allow anonymous chat
+                    </p>
+                    <p className="font-switzer text-xs text-gray-secondary">
+                      Users can chat without signing in
+                    </p>
+                  </div>
+                  <Switch
+                    checked={formData.allowAnonymous ?? true}
+                    onCheckedChange={value =>
+                      onFormChange({ ...formData, allowAnonymous: value })
+                    }
+                  />
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </details>
 
         {/* Create Agent Button */}
         <Card>

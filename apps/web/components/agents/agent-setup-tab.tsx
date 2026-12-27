@@ -235,7 +235,7 @@ export function AgentSetupTab({
                 onModeChange('provider')
               }}
             >
-              Info Provider
+              Answers questions
             </Badge>
             <Badge
               variant={mode === 'collector' ? 'default' : 'secondary'}
@@ -249,7 +249,7 @@ export function AgentSetupTab({
                 onModeChange('collector')
               }}
             >
-              Info Collector
+              Collects details
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground">

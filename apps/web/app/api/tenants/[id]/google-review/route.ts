@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { isLimitedWorkspace } from '@/lib/platform-mode'
 import {
   requireTenantMember,
   requireTenantAdmin
@@ -59,7 +60,7 @@ export async function PUT(req: Request, { params }: RouteParams) {
   if (isPersonal === null) {
     return NextResponse.json({ error: 'Tenant not found' }, { status: 404 })
   }
-  if (isPersonal) {
+  if (isLimitedWorkspace(isPersonal)) {
     return NextResponse.json(
       { error: 'Google Review is not configurable for personal workspaces' },
       { status: 403 }

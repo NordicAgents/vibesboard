@@ -292,7 +292,7 @@ test.describe.serial('Admin — Tenant Management', () => {
     const { pagination } = await listRes.json()
 
     await page.goto('/admin/tenants')
-    const search = page.getByPlaceholder('Search by name or slug...')
+    const search = page.getByPlaceholder('Search by workspace or owner...')
     await expect(search).toBeVisible({ timeout: 15_000 })
 
     // The "All" filter chip counts the rows the page fetched. If the page ever
@@ -319,7 +319,7 @@ test.describe.serial('Admin — Tenant Management', () => {
     page,
   }) => {
     await page.goto('/admin/tenants')
-    const search = page.getByPlaceholder('Search by name or slug...')
+    const search = page.getByPlaceholder('Search by workspace or owner...')
     await expect(search).toBeVisible({ timeout: 15_000 })
 
     // The personal workspace is provisioned by the on-user-create hook with a

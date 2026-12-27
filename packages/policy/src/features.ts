@@ -209,7 +209,7 @@ export async function toggleFeature(
   tenantId: string,
   featureFlagId: string,
   isEnabled: boolean,
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; error?: string; name?: string }> {
   const db = getMigrateDb()
   await ensureFeatureFlagRows(db)
 
@@ -236,7 +236,7 @@ export async function toggleFeature(
       set: { isEnabled, updatedAt: sql`now()` },
     })
 
-  return { success: true }
+  return { success: true, name: flag.name }
 }
 
 /** Synchronous helpers used by some callers */

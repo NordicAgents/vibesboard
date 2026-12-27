@@ -10,7 +10,7 @@ export function LandingWhy() {
   return (
     <LandingSection
       id="why"
-      label="[02] Why Vibesboard"
+      label="Why Vibesboard"
       heading={LANDING_WHY_HEADING}
       contentClassName="grid gap-px overflow-hidden rounded-3xl border border-white/10 bg-white/10 sm:grid-cols-2 lg:grid-cols-3"
     >

@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { getMigrateDb } from '@vibesboard/adapter-postgres/client'
+import { keepsStandardLook } from '@/lib/platform-mode'
 import { getTenantBranding } from '@vibesboard/tenants'
 import { ensureActiveTenant, getTenantById } from '@/lib/tenant-context'
 import { isFeatureEnabled } from '@vibesboard/policy/features'
@@ -21,9 +22,7 @@ export async function getActiveTenantTheme(userId: string): Promise<{
   if (!tenantId) return null
 
   const tenant = await getTenantById(tenantId)
-  if (!tenant || tenant.isPersonal) {
-    return null
-  }
+  if (!tenant) return null
 
   const customBrandingEnabled = await isFeatureEnabled(
     tenantId,
@@ -36,6 +35,11 @@ export async function getActiveTenantTheme(userId: string): Promise<{
     getTenantBranding(db, tenantId),
     getBaseBranding()
   ])
+
+  const hasOwnBranding = Boolean(
+    brandingRow && brandingRow.overrides?.length !== 0
+  )
+  if (keepsStandardLook(tenant.isPersonal, hasOwnBranding)) return null
 
   const effective = resolveEffectiveBranding(
     brandingRow

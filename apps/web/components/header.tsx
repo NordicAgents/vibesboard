@@ -12,6 +12,7 @@ import {
   isSuperAdmin
 } from '@vibesboard/policy/permissions'
 import { getActiveTenantId } from '@/lib/tenant-context'
+import { isMultiTenant } from '@/lib/platform-mode'
 import { FeatureGate } from '@/components/tenants/feature-gate-client'
 import { NotificationBell } from '@/components/notifications/notification-bell'
 
@@ -66,7 +67,7 @@ export async function Header() {
         {session?.user ? (
           <UserMenu
             user={session.user}
-            isSuperAdmin={isSuperAdminUser}
+            isSuperAdmin={isMultiTenant() && isSuperAdminUser}
             canManageTenant={canManageTenant}
           />
         ) : (

@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { isLimitedWorkspace, isMultiTenant } from '@/lib/platform-mode'
 import Link from 'next/link'
 import {
   Settings,
@@ -54,7 +55,7 @@ export default async function SettingsLayout({
     ? await getTenantById(activeTenantId)
     : null
 
-  const isActivePersonal = Boolean(activeTenant?.isPersonal)
+  const isActivePersonal = isLimitedWorkspace(activeTenant?.isPersonal)
   let teamCollaborationEnabled = true
   let agentLinksEnabled = false
   let byoLlmEnabled = false
@@ -79,7 +80,7 @@ export default async function SettingsLayout({
 
   const navItems = [
     {
-      title: 'Tenant Settings',
+      title: 'Workspace Settings',
       href: '/settings/tenant',
       icon: Building2,
       iconName: 'Building2' as const
@@ -154,6 +155,7 @@ export default async function SettingsLayout({
             tenants={manageableTenants}
             currentTenantId={activeTenantId}
             className="w-full"
+            allowCreate={isMultiTenant()}
           />
           {!canManageActiveTenant && (
             <p className="mt-2 px-1 text-xs text-[#6f7f80]">

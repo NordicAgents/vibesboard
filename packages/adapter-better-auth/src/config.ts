@@ -3,6 +3,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { bearer, deviceAuthorization, magicLink } from 'better-auth/plugins'
 import { uuidv7 } from 'uuidv7'
 import { getMigrateDb } from '@vibesboard/adapter-postgres/client'
+import { recordActivity } from '@vibesboard/adapter-postgres/activity'
 import * as schema from '@vibesboard/adapter-postgres/schema'
 import { sendMagicLinkEmail, sendVerifyEmail, sendResetPasswordEmail } from './email.ts'
 import { onUserCreateAfter } from './on-user-create.ts'
@@ -110,7 +111,13 @@ function buildAuth() {
   databaseHooks: {
     user: {
       create: {
-        after: (user) => onUserCreateAfter(user),
+        after: async (user) => {
+          await onUserCreateAfter(user)
+          await recordActivity(getMigrateDb(), {
+            action: 'user.signed_up',
+            userId: user.id,
+          })
+        },
       },
     },
     session: {
@@ -125,6 +132,11 @@ function buildAuth() {
           }
           return { data: session }
         },
+        after: (session) =>
+          recordActivity(getMigrateDb(), {
+            action: 'user.signed_in',
+            userId: session.userId,
+          }),
       },
     },
   },

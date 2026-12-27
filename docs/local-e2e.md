@@ -160,6 +160,14 @@ Playwright's `webServer` entries use `reuseExistingServer: false`, so if a dev
 server is already listening on 3100 or the mock on 4010, the run fails outright
 on a port conflict instead of reusing it — free those ports first.
 
+The suites above run as a shared platform (`VIBESBOARD_MULTI_TENANT=true`). The
+self-host suite checks the default, single-workspace mode: no platform admin, and
+an owner who can invite teammates, brand the workspace and switch features on.
+
+```bash
+bun run test:e2e:selfhost
+```
+
 ## 5. Test state
 
 `e2e/local/global-setup.ts` runs before every invocation and is responsible for

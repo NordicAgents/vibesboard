@@ -17,7 +17,7 @@ export function LandingQuickstart() {
   return (
     <LandingSection
       id="quickstart"
-      label="[01] Quickstart"
+      label="Quickstart"
       heading={LANDING_QUICKSTART_HEADING}
       description={LANDING_QUICKSTART_SUBHEADING}
     >

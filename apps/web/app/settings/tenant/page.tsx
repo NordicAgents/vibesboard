@@ -302,26 +302,12 @@ export default function TenantSettingsPage() {
         throw new Error(data.error || 'Failed to toggle feature')
       }
 
-      // Optimistically update UI
-      setFeatures(prev => {
-        const toggled = prev.find(f => f.id === featureId)
-        if (!toggled) return prev
-
-        return prev.map(f => {
-          if (f.id === featureId) {
-            return { ...f, isEnabled: enabled, isOverridden: true }
-          }
-          // Cascade disable children when parent toggled off
-          if (!enabled && f.parentFlagName === toggled.name) {
-            return { ...f, isDisabledByParent: true }
-          }
-          // Un-cascade children when parent toggled on
-          if (enabled && f.parentFlagName === toggled.name) {
-            return { ...f, isDisabledByParent: false }
-          }
-          return f
-        })
-      })
+      // A parent switch changes its children, so re-read the lot.
+      const refreshed = await fetch(`/api/tenants/${tenant.id}/config`)
+      if (refreshed.ok) {
+        const config = await refreshed.json()
+        setFeatures(config.tenant?.features || config.features || [])
+      }
 
       toast.success('Feature updated successfully')
     } catch (error) {
@@ -354,8 +340,8 @@ export default function TenantSettingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Tenant Settings"
-        description="Manage your tenant's branding and configuration"
+        title="Workspace Settings"
+        description="Manage your workspace's branding and features"
       />
 
       <Tabs defaultValue="branding" className="space-y-6">
@@ -373,15 +359,15 @@ export default function TenantSettingsPage() {
             <CardHeader>
               <CardTitle>Brand Customization</CardTitle>
               <CardDescription>
-                Customize your tenant&apos;s logo and colors. Fields not
+                Customize your workspace&apos;s logo and colors. Fields not
                 customized will inherit from platform defaults.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               {!customBrandingEnabled && (
                 <div className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">
-                  Custom branding is disabled for this workspace. Contact a
-                  super admin to enable it.
+                  Custom branding is switched off. Turn it on under the Features
+                  tab.
                 </div>
               )}
               <div className="space-y-2">
@@ -555,7 +541,7 @@ export default function TenantSettingsPage() {
         <TabsContent value="features" className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Feature Flags</CardTitle>
+              <CardTitle>Features</CardTitle>
               <CardDescription>
                 Enable or disable features for your workspace
               </CardDescription>
@@ -596,15 +582,15 @@ export default function TenantSettingsPage() {
         <TabsContent value="info" className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Tenant Information</CardTitle>
+              <CardTitle>Workspace Information</CardTitle>
               <CardDescription>
-                Read-only information about your tenant
+                Read-only information about your workspace
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <Label className="text-muted-foreground">Tenant ID</Label>
+                  <Label className="text-muted-foreground">Workspace ID</Label>
                   <p className="font-mono text-sm">{tenant.id}</p>
                 </div>
 

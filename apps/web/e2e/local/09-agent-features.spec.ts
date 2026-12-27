@@ -3,7 +3,7 @@
  *
  * Tests the specific features the product is built around:
  *
- * 1. Agent modes — "Info Provider" (answers questions) vs "Info Collector"
+ * 1. Agent modes — "Answers questions" vs "Collects details"
  * 2. Tools — builtin:web_fetch / builtin:file_search persist and read back
  * 3. Version history — create, edit, restore (append-only, forward-only)
  * 4. Embeddings end-to-end — upload → register → indexed → public chat
@@ -293,8 +293,8 @@ test.describe('Agent Modes', () => {
     await expect(panel.getByText('Agent Mode', { exact: true })).toBeVisible({
       timeout: 20_000,
     })
-    await expect(panel.getByText('Info Provider', { exact: true })).toBeVisible()
-    await expect(panel.getByText('Info Collector', { exact: true })).toBeVisible()
+    await expect(panel.getByText('Answers questions', { exact: true })).toBeVisible()
+    await expect(panel.getByText('Collects details', { exact: true })).toBeVisible()
 
     // agent-setup-tab.tsx:240-244 — the blurb is derived from the SAVED mode,
     // so this fails if the page renders a static selector that ignores the

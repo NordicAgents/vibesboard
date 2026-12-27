@@ -21,7 +21,15 @@ describe('landing responsive layout', () => {
     expect(source).toContain("index > 0 && 'hidden sm:inline-flex'")
     expect(source).toContain('className="sm:hidden"')
     expect(source).toContain('className="hidden sm:inline-flex"')
-    expect(source).toContain('className="hidden min-w-0 md:block"')
+  })
+
+  it('shows what the product is, and that it is open, on every screen', () => {
+    const source = readComponent('landing-page.tsx')
+    const phoneVisible = source.slice(0, source.indexOf('hidden md:contents'))
+
+    expect(phoneVisible).toContain('<LandingHowItWorks />')
+    expect(phoneVisible).toContain('<LandingUseCases />')
+    expect(phoneVisible).toContain('<LandingOpenSource />')
   })
 
   it('uses the compact footer on phones', () => {

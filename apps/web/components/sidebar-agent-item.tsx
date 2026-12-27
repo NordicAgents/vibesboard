@@ -18,7 +18,7 @@ export function SidebarAgentItem({ agent }: SidebarAgentItemProps) {
 
   return (
     <Link
-      href={`${path}?tab=configure`}
+      href={`${path}?edit=1`}
       title={agent.name}
       className={cn(
         'group relative flex w-full items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-all duration-150',

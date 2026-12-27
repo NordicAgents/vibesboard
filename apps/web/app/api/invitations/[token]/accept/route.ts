@@ -3,6 +3,7 @@ import { requireAuth } from '@/lib/auth/route-handler'
 import { getMigrateDb } from '@vibesboard/adapter-postgres/client'
 import { acceptInvitation } from '@vibesboard/tenants'
 import { setActiveTenantId } from '@/lib/tenant-context'
+import { trackActivity } from '@/lib/activity'
 
 export const runtime = 'nodejs'
 
@@ -27,6 +28,11 @@ export async function POST(req: Request, { params }: RouteParams) {
 
   // Success path first so TypeScript narrows `result` to the ok variant.
   if (result.ok) {
+    await trackActivity({
+      action: 'invitation.accepted',
+      userId: auth.user.id,
+      tenantId: result.tenantId
+    })
     await setActiveTenantId(result.tenantId)
     return NextResponse.json({ success: true, tenant_id: result.tenantId })
   }

@@ -27,6 +27,7 @@ import {
   sendInstagramAgentReply,
   type InboxReplyParams
 } from './reply-adapters.ts'
+import { isTenantSuspended } from '@vibesboard/adapter-postgres/tenant-status'
 
 export interface InboxAgentContext {
   channel: InboxChannel
@@ -99,6 +100,8 @@ async function handleInboxAgentMessage(
       ? await wa.getConversation(tenantId, accountId, contactId)
       : await ig.getConversation(tenantId, accountId, contactId)
   const channelConvoId = channelConvo?.id ?? null
+
+  if (await isTenantSuspended(tenantId)) return
 
   try {
     // 1. Check if already handed off

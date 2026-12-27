@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { validateFeatureFlagName, validateEmail } from './validations.ts'
+import {
+  generateSlug,
+  validateEmail,
+  validateFeatureFlagName
+} from './validations.ts'
 
 describe('validateFeatureFlagName', () => {
   it('should return true for valid UPPER_SNAKE_CASE names', () => {
@@ -103,5 +107,11 @@ describe('validateEmail', () => {
     expect(validateEmail(null)).toBe(false)
     // @ts-ignore
     expect(validateEmail(undefined)).toBe(false)
+  })
+})
+
+describe('generateSlug with accented names', () => {
+  it('keeps the letters people typed', () => {
+    expect(generateSlug('Café Malmö')).toBe('cafe-malmo')
   })
 })

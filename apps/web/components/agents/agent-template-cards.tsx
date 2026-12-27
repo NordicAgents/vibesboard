@@ -2,7 +2,8 @@
 
 import {
   AGENT_TEMPLATES,
-  getTemplateDefaults
+  getTemplateDefaults,
+  type AgentTemplate
 } from '@vibesboard/agents/focus-templates'
 import { Headphones, UserPlus, HelpCircle, CalendarDays } from 'lucide-react'
 
@@ -14,7 +15,10 @@ const ICON_MAP = {
 } as const
 
 interface AgentTemplateCardsProps {
-  onApply: (defaults: ReturnType<typeof getTemplateDefaults>) => void
+  onApply: (
+    defaults: ReturnType<typeof getTemplateDefaults>,
+    template: AgentTemplate
+  ) => void
 }
 
 export function AgentTemplateCards({ onApply }: AgentTemplateCardsProps) {
@@ -29,21 +33,20 @@ export function AgentTemplateCards({ onApply }: AgentTemplateCardsProps) {
           return (
             <button
               key={template.id}
+              type="button"
+              title={template.description}
               onClick={() => {
                 const defaults = getTemplateDefaults(template.id)
-                if (defaults) onApply(defaults)
+                if (defaults) onApply(defaults, template)
               }}
-              className="flex items-start gap-3 rounded-xl border border-[#e4e3e3] bg-card p-3 text-left transition-all hover:border-[#c9cbbe] hover:shadow-sm active:scale-[0.98] dark:border-[#344348] dark:hover:border-[#445e5f]"
+              className="flex items-center gap-2 rounded-xl border border-[#e4e3e3] bg-card p-2 text-left transition-all hover:border-[#c9cbbe] hover:shadow-sm active:scale-[0.98] dark:border-[#344348] dark:hover:border-[#445e5f]"
             >
-              <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#e6ede6] text-[#445e5f] dark:bg-[#344348] dark:text-[#c9cbbe]">
-                <Icon className="size-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-[#222f30] dark:text-[#f5f8f7]">
-                  {template.name}
-                </p>
-                <p className="text-xs text-[#6f7f80]">{template.description}</p>
-              </div>
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#e6ede6] text-[#445e5f] dark:bg-[#344348] dark:text-[#c9cbbe]">
+                <Icon className="size-3.5" />
+              </span>
+              <span className="min-w-0 font-sans text-sm leading-tight text-[#222f30] dark:text-[#f5f8f7]">
+                {template.name}
+              </span>
             </button>
           )
         })}

@@ -27,7 +27,9 @@ export function TenantAgentsTab({ tenantId }: TenantAgentsTabProps) {
       try {
         setLoading(true)
         // Note: This requires updating the agents API to filter by tenant
-        const response = await fetch(`/api/agents?tenant_id=${tenantId}`)
+        const response = await fetch(
+          `/api/agents?tenant_id=${tenantId}&limit=200`
+        )
 
         if (!response.ok) {
           throw new Error('Failed to fetch agents')

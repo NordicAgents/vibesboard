@@ -193,7 +193,7 @@ export default function InvitationPage() {
             <p className="text-muted-foreground">
               This invitation expired on{' '}
               {new Date(invitation.expires_at).toLocaleDateString()}. Please
-              contact the tenant administrator for a new invitation.
+              contact the workspace administrator for a new invitation.
             </p>
           </CardContent>
           <CardFooter>
@@ -212,7 +212,7 @@ export default function InvitationPage() {
         <div className="text-center">
           <h1 className="text-3xl font-bold">You&apos;ve Been Invited!</h1>
           <p className="mt-2 text-muted-foreground">
-            Accept the invitation to join the tenant
+            Accept the invitation to join the workspace
           </p>
         </div>
 

@@ -1,3 +1,4 @@
+import { isMultiTenant } from '@/lib/platform-mode'
 import { SidebarList } from '@/components/sidebar-list'
 import { ReactNode, Suspense } from 'react'
 import { SidebarResizableLayout } from '@/components/layouts/sidebar-resizable-layout'
@@ -44,7 +45,7 @@ export async function PersistentSidebarLayout({
     <SidebarProvider>
       <SidebarResizableLayout
         user={session?.user}
-        isSuperAdmin={isSuperAdminUser}
+        isSuperAdmin={isMultiTenant() && isSuperAdminUser}
         canManageTenant={canManageTenant}
         footerSwitcher={
           <TenantSwitcher
@@ -52,11 +53,12 @@ export async function PersistentSidebarLayout({
             currentTenantId={currentTenantId}
             className="w-full"
             showWorkspaceList={false}
+            allowCreate={isMultiTenant()}
             extraContent={
               session?.user ? (
                 <SidebarFooterMenu
                   user={session.user}
-                  isSuperAdmin={isSuperAdminUser}
+                  isSuperAdmin={isMultiTenant() && isSuperAdminUser}
                   canManageTenant={canManageTenant}
                 />
               ) : null

@@ -56,7 +56,7 @@ test('landing page renders the hero for a logged-out visitor', async ({
   // — rendered by this page only, never by the shared layout.
   await expect(
     page.getByRole('heading', {
-      name: /know the real vibe of your customers/i,
+      name: /ai agents that answer and collect, anywhere/i,
       level: 1
     })
   ).toBeVisible()
@@ -250,8 +250,11 @@ test('submitting sign-up reaches the verification-notice screen without signing 
   expect(res.status(), 'POST /api/auth/sign-up/email').toBe(200)
 
   // The needsVerify branch of components/login-form.tsx replaces the form with
-  // the confirmation copy, echoing the address that was submitted.
-  await expect(page.getByText('We sent a verification link to')).toBeVisible()
+  // the confirmation copy, echoing the address that was submitted. This server
+  // has no email provider, so it must not claim that a link was sent.
+  await expect(
+    page.getByText('email is not set up on this server')
+  ).toBeVisible()
   await expect(page.getByText(E2E_USER.email)).toBeVisible()
   await expect(page.locator('input[name="password"]')).toHaveCount(0)
 

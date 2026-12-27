@@ -17,7 +17,7 @@
  *     features.ts only disables INBOX* and AGENT_ACTIONS).
  *   - Page assertions target markup only the page under test renders. The
  *     settings layout (app/settings/layout.tsx) unconditionally renders
- *     "Settings", "Tenant Settings" and "Usage", so matching those proves
+ *     "Settings", "Workspace Settings" and "Usage", so matching those proves
  *     nothing about the page body.
  *   - Every workspace this file creates is deleted again. createTeamWorkspace
  *     refuses at MAX_TEAM_WORKSPACES = 5 per user and a retry re-enters
@@ -228,7 +228,7 @@ test.describe('Tenant — Workspace Creation', () => {
   })
 })
 
-// ─── Tenant Settings ──────────────────────────────────────────────────────────
+// ─── Workspace Settings ──────────────────────────────────────────────────────────
 
 test.describe('Tenant — Settings', () => {
   test('tenant settings page renders the active workspace, not just the settings shell', async ({
@@ -255,7 +255,7 @@ test.describe('Tenant — Settings', () => {
     const { tenant } = await config.json()
 
     await page.getByRole('tab', { name: 'Info' }).click()
-    await expect(page.getByText('Tenant Information')).toBeVisible()
+    await expect(page.getByText('Workspace Information')).toBeVisible()
     await expect(page.getByText(tenant.id, { exact: true })).toBeVisible()
     await expect(page.getByText(`/${tenant.slug}`, { exact: true })).toBeVisible()
   })
@@ -298,7 +298,7 @@ test.describe('Tenant — Settings', () => {
     // tenant: Team Management and Agent Links are omitted for a personal
     // workspace, which is what a fresh context resolves to.
     const nav = page.locator('aside nav')
-    await expect(nav.getByRole('link', { name: 'Tenant Settings' })).toHaveAttribute(
+    await expect(nav.getByRole('link', { name: 'Workspace Settings' })).toHaveAttribute(
       'href',
       '/settings/tenant',
     )
@@ -333,7 +333,7 @@ test.describe('Tenant — Team Members', () => {
 
     // A team workspace exposes the invite affordances.
     await expect(page.getByRole('button', { name: 'Invite Member' })).toBeVisible()
-    await expect(page.getByText('Active members of your tenant')).toBeVisible()
+    await expect(page.getByText('Active members of your workspace')).toBeVisible()
   })
 
   test('team page hides the invite controls on a personal workspace', async ({

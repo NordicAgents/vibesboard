@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/card'
 import { IconExternalLink, IconTrash } from '@/components/ui/icons'
 import { QrCode } from '@/components/qr-code'
+import { AgentChannelLinks } from '@/components/agents/agent-channel-links'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -80,6 +81,8 @@ export function AgentShareTab({
           </div>
         </CardContent>
       </Card>
+
+      <AgentChannelLinks agentId={agent.id} tenantId={agent.tenantId ?? null} />
 
       {/* Danger Zone */}
       {canEdit && (
