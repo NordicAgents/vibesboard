@@ -1,4 +1,4 @@
-import { and, eq, asc, lt, sql } from 'drizzle-orm'
+import { and, eq, desc, lt, sql } from 'drizzle-orm'
 import { uuidv7 } from 'uuidv7'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import * as schema from '@vibesboard/adapter-postgres/schema'
@@ -98,6 +98,8 @@ interface PersistOutboundArgs {
   igMessageId: string
   from: string
   text: string
+  type?: 'image' | 'video' | 'audio'
+  mediaUrl?: string
   timestampOriginal: Date
   sentBy?: string
   sentByAgentName?: string
@@ -120,8 +122,9 @@ export async function persistOutboundMessage(
         igMessageId: a.igMessageId,
         fromAddr: a.from,
         toAddr: a.contactIgsid,
-        type: 'text',
+        type: a.type ?? 'text',
         text: a.text,
+        mediaUrl: a.mediaUrl ?? null,
         direction: 'outbound',
         status: 'sent',
         timestampOriginal: a.timestampOriginal,
@@ -165,6 +168,10 @@ export async function storeInboundMessage(
       case 'image':
         type = 'image'
         text = message.text || '[Image]'
+        break
+      case 'audio':
+        type = 'audio'
+        text = message.text || '[Audio]'
         break
       case 'video':
         type = 'video'
@@ -301,16 +308,20 @@ export async function listMessages(
 ): Promise<InstagramInboxMessageDocument[]> {
   const convo = await getConversation(tenantId, accountId, contactIgsid, db)
   if (!convo) return []
-  const conds = [eq(instagramMessages.conversationId, convo.id)]
+  const conds = [
+    eq(instagramMessages.tenantId, tenantId),
+    eq(instagramMessages.conversationId, convo.id),
+  ]
   if (before)
     conds.push(lt(instagramMessages.timestampOriginal, new Date(before)))
   const rows = await db
     .select()
     .from(instagramMessages)
     .where(and(...conds))
-    .orderBy(asc(instagramMessages.timestampOriginal))
+    // Limit from the newest end, then present this page chronologically.
+    .orderBy(desc(instagramMessages.timestampOriginal), desc(instagramMessages.id))
     .limit(limit)
-  return rows.map(rowToInstagramMessage)
+  return rows.reverse().map(rowToInstagramMessage)
 }
 
 /**
@@ -344,4 +355,24 @@ export async function updateMessageStatus(
     .update(instagramMessages)
     .set({ status })
     .where(eq(instagramMessages.id, row.id))
+}
+
+/** Only resolve an attachment after the caller has scoped its conversation. */
+export async function findMedia(
+  tenantId: string,
+  conversationId: string,
+  messageId: string,
+  db: Db = getMigrateDb(),
+) {
+  const messages = instagramMessages
+  const [row] = await db
+    .select({ ref: messages.mediaUrl, messageId: messages.igMessageId })
+    .from(messages)
+    .where(and(
+      eq(messages.tenantId, tenantId),
+      eq(messages.conversationId, conversationId),
+      eq(messages.id, messageId),
+    ))
+    .limit(1)
+  return row?.ref ? { ref: row.ref, messageId: row.messageId } : null
 }

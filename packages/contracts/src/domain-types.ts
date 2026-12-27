@@ -668,6 +668,7 @@ export interface WhatsAppInboxMessageDocument {
 
 export type InstagramInboxMessageType =
   | 'text'
+  | 'audio'
   | 'image'
   | 'video'
   | 'story_mention'

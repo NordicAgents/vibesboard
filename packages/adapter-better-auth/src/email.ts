@@ -77,3 +77,13 @@ export async function sendResetPasswordEmail({
     html: `<p>Reset your password: <a href="${url}">${url}</a></p>`,
   })
 }
+
+export async function sendDeletionCode(email:string,code:string){
+ const resend=getResend()
+ if(!resend)throw new Error('Account deletion email is not configured')
+ const result=await resend.emails.send({
+  from:FROM,to:email,subject:'Confirm deletion of your Vibesboard account',
+  text:'Use this code only if you requested permanent account deletion. It expires in 10 minutes.\n\n'+code+'\n\nIf you did not request this, ignore this email and review your signed-in devices.'
+ })
+ if(result.error)throw new Error('Account deletion email delivery failed')
+}

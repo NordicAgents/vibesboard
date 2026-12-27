@@ -290,7 +290,7 @@ export async function runJobAsync(
 
         const event = mapCompletionToEvent(reason)
         if (event) {
-          dispatchAgentNotification({
+          await dispatchAgentNotification({
             agent,
             conversationId: conversation.id,
             event,

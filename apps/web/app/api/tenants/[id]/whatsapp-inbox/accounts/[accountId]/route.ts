@@ -1,3 +1,4 @@
+import { publicInboxAccount } from '@/lib/public-inbox-account'
 import { NextRequest, NextResponse } from 'next/server'
 import {
   requireTenantMember,
@@ -39,9 +40,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Account not found' }, { status: 404 })
     }
 
-    // Strip encrypted token
-    const { accessToken, ...safeAccount } = account
-    return NextResponse.json(safeAccount)
+    return NextResponse.json(publicInboxAccount(account))
   } catch (error: any) {
     console.error('Get inbox account error:', error)
     return NextResponse.json(

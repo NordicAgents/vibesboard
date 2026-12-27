@@ -39,7 +39,14 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       before
     )
 
-    return NextResponse.json(messages)
+    // The provider's expiring CDN URL or internal media ID stays on the server.
+    return NextResponse.json(
+      messages.map(({ mediaUrl, ...message }) => ({
+        ...message,
+        hasMedia: Boolean(mediaUrl)
+      })),
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    )
   } catch (error: any) {
     console.error('List Instagram messages error:', error)
     return NextResponse.json(

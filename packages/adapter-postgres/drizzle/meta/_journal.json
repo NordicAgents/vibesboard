@@ -211,6 +211,20 @@
       "when": 1787407893090,
       "tag": "0029_curious_omega_red",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798250000000,
+      "tag": "0030_mobile",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798251000000,
+      "tag": "0031_mobile_push_queue",
+      "breakpoints": true
     }
   ]
 }

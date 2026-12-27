@@ -1,0 +1,34 @@
+appId: com.vibesboard.mobile
+name: Android account entry and recovery navigation
+---
+- launchApp
+- extendedWaitUntil:
+    visible: Welcome back
+    timeout: 30000
+- tapOn: "Server .*Change server"
+- assertVisible: Choose a server
+- tapOn: Cancel
+- scrollUntilVisible:
+    element: "Forgot password[?]"
+    direction: DOWN
+- tapOn: "Forgot password[?]"
+- assertVisible: Reset your password
+- tapOn: Back to sign in
+- scrollUntilVisible:
+    element: Create account
+    direction: DOWN
+- tapOn: Create account
+- assertVisible: Create your account
+- scrollUntilVisible:
+    element: Back to sign in
+    direction: DOWN
+- tapOn: Back to sign in
+- scrollUntilVisible:
+    element: Resend verification email
+    direction: DOWN
+- tapOn: Resend verification email
+- assertVisible: Verify your email
+- tapOn: Back to sign in
+- scrollUntilVisible:
+    element: Welcome back
+    direction: UP

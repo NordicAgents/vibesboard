@@ -99,6 +99,29 @@ export async function getActiveTenant(userId?: string): Promise<string | null> {
   return tenantId
 }
 
+// Used before a tenant context exists. Scope every read to the authenticated
+// user's membership, including lookups by a client-provided workspace ID.
+export async function listUserWorkspaces(userId: string, tenantId?: string) {
+  return getMigrateDb()
+    .select({
+      id: tenantsTable.id,
+      name: tenantsTable.name,
+      slug: tenantsTable.slug,
+      isPersonal: tenantsTable.isPersonal,
+      role: tenantMembersTable.role
+    })
+    .from(tenantMembersTable)
+    .innerJoin(tenantsTable, eq(tenantsTable.id, tenantMembersTable.tenantId))
+    .where(
+      and(
+        eq(tenantMembersTable.userId, userId),
+        tenantId ? eq(tenantMembersTable.tenantId, tenantId) : undefined,
+        inArray(tenantsTable.status, ['active', 'trial'])
+      )
+    )
+    .orderBy(desc(tenantsTable.createdAt))
+}
+
 export async function getUserTenants(
   userId: string
 ): Promise<TenantDocument[]> {

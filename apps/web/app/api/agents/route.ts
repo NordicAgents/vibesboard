@@ -14,14 +14,12 @@ import {
   ensureUniqueSlug
 } from '@vibesboard/agents/db'
 import { isMemberOfTenant, isSuperAdmin } from '@vibesboard/policy/permissions'
-import { getActiveTenant, getTenantById } from '@/lib/tenant-context'
+import { requireWorkspace } from '@/lib/auth/workspace'
 import { upsertAgentSchema } from '@vibesboard/agents/schema'
 import { createAgentFilesAndTriggerProcessing } from '@vibesboard/agents/file-processing'
 import { isLegacyUserFileKey } from '@vibesboard/adapter-s3'
 import { recordAgentVersion } from '@vibesboard/agents/versioning'
-import {
-  sealNotificationConfig
-} from '@vibesboard/agents/notification-secret'
+import { sealNotificationConfig } from '@vibesboard/agents/notification-secret'
 import { toPublicAgentResponse } from '@/lib/public-agent'
 
 export const runtime = 'nodejs'
@@ -133,7 +131,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const authResult = await requireAuth()
+  const authResult = await requireWorkspace(req)
   if (!authResult.ok) return authResult.response
 
   const user = authResult.user
@@ -156,19 +154,7 @@ export async function POST(req: Request) {
   }
   const payload = parsed.data
 
-  const tenantId = await getActiveTenant(user.id)
-  if (!tenantId) {
-    return NextResponse.json(
-      {
-        error:
-          'No tenant available for this user; ensure tenant membership exists.'
-      },
-      { status: 400 }
-    )
-  }
-
-  const tenant = await getTenantById(tenantId)
-  const tenantSlug = tenant?.slug ?? 'unknown'
+  const { id: tenantId, slug: tenantSlug } = authResult.workspace
 
   // The agent id does not exist yet, so only legacy staging objects owned by
   // the creator can be attached here. Existing-agent uploads use canonical,

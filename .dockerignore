@@ -39,3 +39,6 @@ env.yaml
 .ds-sync
 .design-sync
 ds-bundle
+
+# The mobile client has a separate native build context.
+apps/mobile

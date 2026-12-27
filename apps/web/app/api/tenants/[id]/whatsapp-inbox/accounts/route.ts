@@ -1,3 +1,4 @@
+import { publicInboxAccount } from '@/lib/public-inbox-account'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenantMember } from '@/lib/auth/route-handler'
 import { isFeatureEnabled } from '@vibesboard/policy/features'
@@ -28,10 +29,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
     const accounts = await listInboxAccounts(tenantId)
 
-    // Strip encrypted tokens from response
-    const safeAccounts = accounts.map(({ accessToken, ...rest }) => rest)
-
-    return NextResponse.json(safeAccounts)
+    return NextResponse.json(accounts.map(publicInboxAccount))
   } catch (error: any) {
     console.error('List inbox accounts error:', error)
     return NextResponse.json(
