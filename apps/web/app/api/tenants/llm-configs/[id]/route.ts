@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { requireAuth, requireTenantAdmin } from '@/lib/auth/route-handler'
-import { getActiveTenant } from '@/lib/tenant-context'
-import { isFeatureEnabled } from '@vibesboard/policy/features'
+import { requireModelAdmin } from '@/lib/auth/model-admin'
 import {
   getLlmConfig,
   updateLlmConfig,
@@ -37,43 +35,13 @@ const updateSchema = z
 
 type Params = { params: Promise<{ id: string }> }
 
-async function guardAdminAndFlag(userId: string) {
-  const tenantId = await getActiveTenant(userId)
-  if (!tenantId)
-    return {
-      ok: false as const,
-      response: NextResponse.json(
-        { error: 'No active tenant' },
-        { status: 400 }
-      )
-    }
-
-  const adminResult = await requireTenantAdmin(tenantId)
-  if (!adminResult.ok)
-    return { ok: false as const, response: adminResult.response }
-
-  const enabled = await isFeatureEnabled(tenantId, 'BYO_LLM')
-  if (!enabled)
-    return {
-      ok: false as const,
-      response: NextResponse.json(
-        { error: 'BYO_LLM is not enabled for this workspace' },
-        { status: 403 }
-      )
-    }
-
-  return { ok: true as const, tenantId }
-}
 
 /**
  * GET /api/tenants/llm-configs/[id]
  * Requires TENANT_ADMIN + BYO_LLM flag.
  */
-export async function GET(_req: NextRequest, { params }: Params) {
-  const authResult = await requireAuth()
-  if (!authResult.ok) return authResult.response
-
-  const guard = await guardAdminAndFlag(authResult.user.id)
+export async function GET(request: NextRequest, { params }: Params) {
+  const guard = await requireModelAdmin(request)
   if (!guard.ok) return guard.response
 
   const { id } = await params
@@ -88,10 +56,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
  * Requires TENANT_ADMIN + BYO_LLM flag.
  */
 export async function PATCH(request: NextRequest, { params }: Params) {
-  const authResult = await requireAuth()
-  if (!authResult.ok) return authResult.response
-
-  const guard = await guardAdminAndFlag(authResult.user.id)
+  const guard = await requireModelAdmin(request)
   if (!guard.ok) return guard.response
 
   const body = await request.json().catch(() => null)
@@ -125,11 +90,8 @@ export async function PATCH(request: NextRequest, { params }: Params) {
  * DELETE /api/tenants/llm-configs/[id]
  * Requires TENANT_ADMIN + BYO_LLM flag.
  */
-export async function DELETE(_req: NextRequest, { params }: Params) {
-  const authResult = await requireAuth()
-  if (!authResult.ok) return authResult.response
-
-  const guard = await guardAdminAndFlag(authResult.user.id)
+export async function DELETE(request: NextRequest, { params }: Params) {
+  const guard = await requireModelAdmin(request)
   if (!guard.ok) return guard.response
 
   const { id } = await params

@@ -202,7 +202,7 @@ export async function POST(
 
         const event = mapCompletionToEvent(reason)
         if (event) {
-          dispatchAgentNotification({
+          await dispatchAgentNotification({
             agent: currentAgent,
             conversationId: conversation.id,
             event,

@@ -1,4 +1,4 @@
-import { and, eq, asc, lt, sql } from 'drizzle-orm'
+import { and, eq, desc, lt, sql } from 'drizzle-orm'
 import { uuidv7 } from 'uuidv7'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import * as schema from '@vibesboard/adapter-postgres/schema'
@@ -96,6 +96,8 @@ interface PersistOutboundArgs {
   waMessageId: string
   from: string
   text: string
+  type?: 'image' | 'video' | 'audio' | 'document'
+  mediaUrl?: string
   timestampOriginal: Date
   sentBy?: string
   sentByAgentName?: string
@@ -118,8 +120,9 @@ export async function persistOutboundMessage(
         waMessageId: a.waMessageId,
         fromAddr: a.from,
         toAddr: a.contactPhone,
-        type: 'text',
+        type: a.type ?? 'text',
         text: a.text,
+        mediaUrl: a.mediaUrl ?? null,
         direction: 'outbound',
         status: 'sent',
         timestampOriginal: a.timestampOriginal,
@@ -300,16 +303,20 @@ export async function listMessages(
 ): Promise<WhatsAppInboxMessageDocument[]> {
   const convo = await getConversation(tenantId, accountId, contactPhone, db)
   if (!convo) return []
-  const conds = [eq(whatsappMessages.conversationId, convo.id)]
+  const conds = [
+    eq(whatsappMessages.tenantId, tenantId),
+    eq(whatsappMessages.conversationId, convo.id),
+  ]
   if (before)
     conds.push(lt(whatsappMessages.timestampOriginal, new Date(before)))
   const rows = await db
     .select()
     .from(whatsappMessages)
     .where(and(...conds))
-    .orderBy(asc(whatsappMessages.timestampOriginal))
+    // Limit from the newest end, then present this page chronologically.
+    .orderBy(desc(whatsappMessages.timestampOriginal), desc(whatsappMessages.id))
     .limit(limit)
-  return rows.map(rowToWhatsappMessage)
+  return rows.reverse().map(rowToWhatsappMessage)
 }
 
 /**
@@ -343,4 +350,24 @@ export async function updateMessageStatus(
     .update(whatsappMessages)
     .set({ status })
     .where(eq(whatsappMessages.id, row.id))
+}
+
+/** Only resolve an attachment after the caller has scoped its conversation. */
+export async function findMedia(
+  tenantId: string,
+  conversationId: string,
+  messageId: string,
+  db: Db = getMigrateDb(),
+) {
+  const messages = whatsappMessages
+  const [row] = await db
+    .select({ ref: messages.mediaUrl, messageId: messages.waMessageId })
+    .from(messages)
+    .where(and(
+      eq(messages.tenantId, tenantId),
+      eq(messages.conversationId, conversationId),
+      eq(messages.id, messageId),
+    ))
+    .limit(1)
+  return row?.ref ? { ref: row.ref, messageId: row.messageId } : null
 }

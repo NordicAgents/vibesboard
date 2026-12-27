@@ -43,6 +43,7 @@ import {
 } from '../conversations.ts'
 import { agents, conversations } from '@vibesboard/adapter-postgres/schema'
 import {
+  findMedia,
   listMessages,
   updateMessageStatus,
   persistInboundMessage,
@@ -691,6 +692,10 @@ describe('instagram messages (pg)', () => {
         adminDb,
       )
       expect(all.map((m) => m.text)).toEqual(['m0', 'm1', 'm2'])
+      const page = await listMessages(tenantId, accountId, 'cursor-1', 2, undefined, adminDb)
+      expect(page.map((m) => m.text)).toEqual(['m1', 'm2'])
+      const earlier = await listMessages(tenantId, accountId, 'cursor-1', 1, t3.toISOString(), adminDb)
+      expect(earlier.map((m) => m.text)).toEqual(['m1'])
       // before excludes messages at/after the cursor timestamp.
       const before = await listMessages(
         tenantId,
@@ -807,6 +812,29 @@ describe('instagram handoff + link (pg)', () => {
         .where(eq(igConvTbl.id, convo.id))
       expect(row.agentHandedOff).toBe(true)
       expect(row.agentConversationId).toBe(acid)
+    })
+  })
+})
+
+describe('instagram private attachments', () => {
+  it('stores provider metadata on its own thread only', async () => {
+    await withTestDb(async ({ adminDb }) => {
+      const { tenantId, accountId } = await seedAccount(adminDb)
+      const convo = await getOrCreateConversation(
+        tenantId, accountId, '15551234', undefined, undefined, adminDb,
+      )
+      const sent = await persistOutboundMessage({
+        tenantId, accountId, conversationId: convo.id,
+        contactIgsid: '15551234',
+        igMessageId: 'sent',
+        from: '5001', text: '[Audio]', type: 'audio', mediaUrl: '4001',
+        timestampOriginal: new Date(),
+      }, adminDb)
+      expect(sent.type).toBe('audio')
+      expect(await findMedia(tenantId, convo.id, sent.id, adminDb))
+        .toEqual({ ref: '4001', messageId: 'sent' })
+      expect(await findMedia(randomUUID(), convo.id, sent.id, adminDb)).toBeNull()
+      expect(await findMedia(tenantId, randomUUID(), sent.id, adminDb)).toBeNull()
     })
   })
 })

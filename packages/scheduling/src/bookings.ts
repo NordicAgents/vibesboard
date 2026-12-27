@@ -1,8 +1,9 @@
-import { and, eq, gte, lte, inArray } from 'drizzle-orm'
+import { and, eq, gt, gte, lte, inArray } from 'drizzle-orm'
 import { uuidv7 } from 'uuidv7'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import * as schema from '@vibesboard/adapter-postgres/schema'
-import { getMigrateDb } from '@vibesboard/adapter-postgres/client'
+import { getMigrateDb, withDb } from '@vibesboard/adapter-postgres/client'
+import { withTenant } from '@vibesboard/adapter-postgres/tenant-context'
 import { bookings } from '@vibesboard/adapter-postgres/schema'
 import type { BookingDocument, CalendarProvider } from '@vibesboard/contracts'
 import { rowToBooking } from './db.ts'
@@ -150,4 +151,47 @@ export async function listBookingsForDay(
         (b) => b.attendeeEmail.toLowerCase() === attendeeEmail.toLowerCase(),
       )
     : mapped
+}
+
+/** Active appointments for a member's workspace, including those in progress. */
+export async function listUpcomingBookings(
+  tenantId: string,
+  now = new Date(),
+  db?: Db,
+) {
+  const read = async (client: Pick<Db, 'select'>) => {
+    const rows = await client
+      .select({
+        id: bookings.id,
+        agentId: bookings.agentId,
+        title: bookings.title,
+        startTime: bookings.startTime,
+        endTime: bookings.endTime,
+        timezone: bookings.timezone,
+        attendeeName: bookings.attendeeName,
+        attendeeEmail: bookings.attendeeEmail,
+        description: bookings.description,
+        meetLink: bookings.meetLink,
+        status: bookings.status,
+      })
+      .from(bookings)
+      .where(
+        and(
+          eq(bookings.tenantId, tenantId),
+          gt(bookings.endTime, now),
+          inArray(bookings.status, ACTIVE),
+        ),
+      )
+      .orderBy(bookings.startTime, bookings.id)
+      .limit(100)
+    return rows.map((row) => ({
+      ...row,
+      startTime: row.startTime.toISOString(),
+      endTime: row.endTime.toISOString(),
+    }))
+  }
+  if (db) return read(db)
+  return withTenant({ tenantId, userId: null, isSuperAdmin: false }, () =>
+    withDb(read),
+  )
 }

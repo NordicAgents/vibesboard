@@ -14,7 +14,7 @@ export const agentToolSchema = z.object({
   type: builtinToolTypeSchema,
   name: z.string().optional(),
   description: z.string().optional(),
-  config: z.record(z.any()).optional()
+  config: z.record(z.string(), z.any()).optional()
 })
 
 export const agentModeSchema = z.enum(['provider', 'collector'])
@@ -35,6 +35,8 @@ export const notificationEventSchema = z.enum([
   'agent_handoff'
 ])
 
+// `prefault`, not `default`: the empty object has to go through the schema so the
+// nested defaults are filled in. Zod 4's `default` returns it untouched.
 export const notificationConfigSchema = z.object({
   enabled: z.boolean().default(false),
   events: z.array(notificationEventSchema).default(['completed', 'handoff']),
@@ -42,20 +44,20 @@ export const notificationConfigSchema = z.object({
     .object({
       enabled: z.boolean().default(true)
     })
-    .default({}),
+    .prefault({}),
   email: z
     .object({
       enabled: z.boolean().default(false),
       address: z.string().email().nullable().optional()
     })
-    .default({}),
+    .prefault({}),
   webhook: z
     .object({
       enabled: z.boolean().default(false),
       url: z.string().url().nullable().optional(),
       secret: z.string().nullable().optional()
     })
-    .default({})
+    .prefault({})
 })
 
 export const schedulingConfigSchema = z
@@ -171,43 +173,65 @@ export const bookingConfigSchema = z
     }
   })
 
-export const upsertAgentSchema = z.object({
+// Field rules without defaults, so create and patch can share them. Patch must
+// not carry defaults: Zod 4 applies a default inside an optional field, so
+// `upsertAgentSchema.partial()` would reset every setting the caller left out.
+const agentFields = {
   name: z.string().min(2).max(120),
   instructions: z.string().min(10).max(20_000),
-  fileKeys: z.array(z.string()).default([]),
-  tools: z.array(agentToolSchema).default([]),
-  allowAnonymous: z.boolean().default(false),
+  fileKeys: z.array(z.string()),
+  tools: z.array(agentToolSchema),
+  allowAnonymous: z.boolean(),
   greetingText: z.string().nullable().optional(),
-  mode: agentModeSchema.default('provider'),
+  mode: agentModeSchema,
   maxResponses: z.number().int().min(1).max(500).nullable().optional(),
   maxAgentResponses: z.number().int().min(1).max(100000).nullable().optional(),
-  quickSuggestionsMode: z.enum(['off', 'smart', 'always']).default('smart'),
-  quickSuggestionsCount: z.number().int().min(1).max(5).default(4),
-  sourceUrls: z.array(z.string().url()).default([]),
+  quickSuggestionsMode: z.enum(['off', 'smart', 'always']),
+  quickSuggestionsCount: z.number().int().min(1).max(5),
+  sourceUrls: z.array(z.string().url()),
   domain: z
     .string()
     .max(100)
     .regex(/^[a-zA-Z0-9\s,.'&\-()/]+$/, 'Invalid characters in domain')
     .nullable()
     .optional(),
-  googleReviewEnabled: z.boolean().default(false),
+  googleReviewEnabled: z.boolean(),
   googlePlaceId: z.string().nullable().optional(),
-  retrievalStrategy: z.enum(['direct', 'rag', 'bash']).default('direct'),
+  retrievalStrategy: z.enum(['direct', 'rag', 'bash']),
   notificationConfig: notificationConfigSchema.optional(),
-  handoffTargets: z.array(z.string()).default([]),
-  collectionFields: z.array(collectionFieldSchema).max(20).default([]),
+  handoffTargets: z.array(z.string()),
+  collectionFields: z.array(collectionFieldSchema).max(20),
   schedulingConfig: schedulingConfigSchema.optional(),
   dataConfig: dataConfigSchema.optional(),
   calendarAvailabilityConfig: calendarAvailabilityConfigSchema.optional(),
   bookingConfig: bookingConfigSchema.optional(),
-  memoryEnabled: z.boolean().default(false),
-  llmConfigId: z.string().uuid().nullable().optional()
+  memoryEnabled: z.boolean(),
+  llmConfigId: z.guid().nullable().optional()
+}
+
+export const upsertAgentSchema = z.object({
+  ...agentFields,
+  fileKeys: agentFields.fileKeys.default([]),
+  tools: agentFields.tools.default([]),
+  allowAnonymous: agentFields.allowAnonymous.default(false),
+  mode: agentFields.mode.default('provider'),
+  quickSuggestionsMode: agentFields.quickSuggestionsMode.default('smart'),
+  quickSuggestionsCount: agentFields.quickSuggestionsCount.default(4),
+  sourceUrls: agentFields.sourceUrls.default([]),
+  googleReviewEnabled: agentFields.googleReviewEnabled.default(false),
+  retrievalStrategy: agentFields.retrievalStrategy.default('direct'),
+  handoffTargets: agentFields.handoffTargets.default([]),
+  collectionFields: agentFields.collectionFields.default([]),
+  memoryEnabled: agentFields.memoryEnabled.default(false)
 })
 
-export const patchAgentSchema = upsertAgentSchema.partial().extend({
-  // Optional free-text note attached to the version this edit creates.
-  changeNote: z.string().max(500).optional()
-})
+export const patchAgentSchema = z
+  .object(agentFields)
+  .partial()
+  .extend({
+    // Optional free-text note attached to the version this edit creates.
+    changeNote: z.string().max(500).optional()
+  })
 
 export const agentChatMessageSchema = z.object({
   id: z.string().optional(),
@@ -227,7 +251,7 @@ export const agentChatRequestSchema = z.object({
 })
 
 export const publicAgentChatRequestSchema = agentChatRequestSchema.extend({
-  externalId: z.string().uuid().optional()
+  externalId: z.guid().optional()
 })
 
 export const agentAskRequestSchema = z.object({

@@ -141,7 +141,7 @@ beforeEach(() => {
   } as any)
   mockUpdateMessages.mockResolvedValue(undefined)
   mockMarkHandedOff.mockResolvedValue(undefined)
-  mockDispatch.mockReturnValue(undefined)
+  mockDispatch.mockResolvedValue(undefined)
   mockMapEvent.mockReturnValue(null)
   mockWaGetConvo.mockResolvedValue({ id: 'wa-convo-1' } as any)
   mockWaSetHandoff.mockResolvedValue(undefined)

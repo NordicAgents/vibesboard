@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { requireAuth } from '@/lib/auth/route-handler'
+import { requireWorkspace } from '@/lib/auth/workspace'
 import { isFeatureEnabled } from '@vibesboard/policy/features'
-import { getActiveTenant } from '@/lib/tenant-context'
 import { connectByoaAccount } from '@vibesboard/channel-whatsapp/accounts'
 
 export const runtime = 'nodejs'
@@ -13,13 +12,10 @@ export const runtime = 'nodejs'
  */
 export async function POST(request: NextRequest) {
   try {
-    const authResult = await requireAuth()
+    const authResult = await requireWorkspace(request,'admin')
     if (!authResult.ok) return authResult.response
 
-    const tenantId = await getActiveTenant(authResult.user.id)
-    if (!tenantId) {
-      return NextResponse.json({ error: 'No active tenant' }, { status: 400 })
-    }
+    const tenantId = authResult.workspace.id
 
     const hasAccess = await isFeatureEnabled(tenantId, 'WHATSAPP_INBOX_BYOA')
     if (!hasAccess) {
@@ -106,11 +102,7 @@ export async function POST(request: NextRequest) {
       ...safeAccount
     } = account
     return NextResponse.json(safeAccount, { status: 201 })
-  } catch (error: any) {
-    console.error('BYOA connection error:', error)
-    return NextResponse.json(
-      { error: error.message || 'Failed to connect WhatsApp account via BYOA' },
-      { status: 500 }
-    )
+  } catch {
+    return NextResponse.json({error:'Connection failed. Check the account ID, token and provider permissions.'},{status:422})
   }
 }

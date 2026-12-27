@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { eq } from 'drizzle-orm'
-import { requireAuth, requireTenantAdmin } from '@/lib/auth/route-handler'
-import { getActiveTenant } from '@/lib/tenant-context'
-import { isFeatureEnabled } from '@vibesboard/policy/features'
+import { requireModelAdmin } from '@/lib/auth/model-admin'
 import { withDb, type DbTx } from '@vibesboard/adapter-postgres/client'
 import { withTenant } from '@vibesboard/adapter-postgres/tenant-context'
 import { tenants } from '@vibesboard/adapter-postgres/schema'
@@ -24,39 +22,13 @@ const updateSchema = z.object({
   llmHostAllowlist: z.array(z.string().min(1).max(253)).max(20).optional()
 })
 
-async function guard(userId: string) {
-  const tenantId = await getActiveTenant(userId)
-  if (!tenantId)
-    return {
-      ok: false as const,
-      response: NextResponse.json(
-        { error: 'No active tenant' },
-        { status: 400 }
-      )
-    }
-  const adminResult = await requireTenantAdmin(tenantId)
-  if (!adminResult.ok)
-    return { ok: false as const, response: adminResult.response }
-  const enabled = await isFeatureEnabled(tenantId, 'BYO_LLM')
-  if (!enabled)
-    return {
-      ok: false as const,
-      response: NextResponse.json(
-        { error: 'BYO_LLM is not enabled' },
-        { status: 403 }
-      )
-    }
-  return { ok: true as const, tenantId }
-}
 
 /**
  * GET /api/tenants/llm-configs/network
  * Return the tenant's LLM network access settings.
  */
-export async function GET() {
-  const authResult = await requireAuth()
-  if (!authResult.ok) return authResult.response
-  const g = await guard(authResult.user.id)
+export async function GET(request: NextRequest) {
+  const g = await requireModelAdmin(request)
   if (!g.ok) return g.response
 
   const [row] = await withNetworkDb(g.tenantId, db =>
@@ -81,9 +53,7 @@ export async function GET() {
  * Update LLM network access settings. Requires TENANT_ADMIN + BYO_LLM.
  */
 export async function PATCH(request: NextRequest) {
-  const authResult = await requireAuth()
-  if (!authResult.ok) return authResult.response
-  const g = await guard(authResult.user.id)
+  const g = await requireModelAdmin(request)
   if (!g.ok) return g.response
 
   const body = await request.json().catch(() => null)

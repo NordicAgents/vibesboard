@@ -1,0 +1,59 @@
+appId: com.vibesboard.mobile
+name: Existing member signs in and visits each tab
+---
+- launchApp
+- assertVisible: Welcome back
+- tapOn:
+    id: login-email
+- inputText: ${MAESTRO_MOBILE_TEST_EMAIL}
+- tapOn:
+    id: login-password
+- inputText: ${MAESTRO_MOBILE_TEST_PASSWORD}
+- hideKeyboard
+- scrollUntilVisible:
+    element: Sign in
+    direction: DOWN
+- tapOn: Sign in
+- extendedWaitUntil:
+    visible:
+      id: tab-Home
+    timeout: 30000
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: tab-Home
+    timeout: 30000
+- tapOn:
+    id: tab-Inbox
+- assertVisible: WhatsApp
+- tapOn:
+    id: tab-Agents
+- assertVisible: New agent
+- tapOn:
+    id: tab-Bookings
+- tapOn: Upcoming
+- tapOn: Enquiries
+- tapOn:
+    id: tab-More
+- tapOn: Switch workspace
+- assertVisible: Workspaces
+- scrollUntilVisible:
+    element: Done
+    direction: DOWN
+- tapOn: Done
+- scrollUntilVisible:
+    element: Connections and tools
+    direction: DOWN
+- tapOn: Connections and tools
+- scrollUntilVisible:
+    element: Build with AI
+    direction: DOWN
+- scrollUntilVisible:
+    element: Sign out
+    direction: DOWN
+- tapOn: Sign out
+- assertVisible: Welcome back
+- stopApp
+- launchApp
+- assertVisible: Welcome back

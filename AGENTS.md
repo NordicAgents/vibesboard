@@ -86,7 +86,7 @@ For feature → `dev` PRs, squash merge is fine (those branches are deleted afte
 
 ## CI Requirements
 
-PRs to `dev`/`main` run these workflows on ephemeral `ubuntu-latest` runners with Bun 1.3.14 via `oven-sh/setup-bun@v2` and Node 24. Pull-request code must never run on the persistent self-hosted fleet: fork authors control the checked-out source and build scripts. Push-only deployment and release workflows may use self-hosted runners because they execute trusted branch code. GitHub-hosted Actions billing must therefore be enabled before accepting public pull requests.
+PRs to `dev`/`main` run these workflows on ephemeral `ubuntu-latest` runners with Bun 1.4.4 via `oven-sh/setup-bun@v2` and Node 24. Pull-request code must never run on the persistent self-hosted fleet: fork authors control the checked-out source and build scripts. Push-only deployment and release workflows may use self-hosted runners because they execute trusted branch code. GitHub-hosted Actions billing must therefore be enabled before accepting public pull requests.
 
 - **Lint** (`.github/workflows/ci-lint.yml`, "Lint & Format") — `bun run lint` + `bun run format:check`. Note: `bun run lint` is `bun run --filter '*' lint`, and only `apps/web` defines a `lint`/`format:check` script, so coverage is effectively the web app.
 - **Type-check** (`.github/workflows/ci-typecheck.yml`, "Type Check") — `bun run type-check` (TypeScript strict mode, `tsc --noEmit` per package). This job used to set `continue-on-error: true`, which meant a type-check failure could not block a merge; that has been removed and it now gates.
@@ -97,5 +97,9 @@ PRs to `dev`/`main` run these workflows on ephemeral `ubuntu-latest` runners wit
 - **Build** (`.github/workflows/ci-build.yml`, "Build") — `bun run build` (Next.js production build of `apps/web`) using `NEXT_PUBLIC_*` values from `STAGING_*` secrets.
 - **Community build** (`.github/workflows/ci-community-build.yml`, "Build without the Enterprise Edition") — asserts no MIT file imports `@vibesboard/ee-billing` outside the composition root, then `rm -rf ee` followed by `bun install` (deliberately not `--frozen-lockfile`), `bun run type-check` and `bun run build`. This is what keeps the root `LICENSE` carve-out honest.
 - **Security** (`.github/workflows/security.yml`, "Security & Quality", on PR and push to `dev`/`main`) — Semgrep SAST + Trivy filesystem vulnerability scan (CRITICAL,HIGH) + Lizard complexity (CCN 15).
+- **Dependency review** (`.github/workflows/dependency-review.yml`, "Dependency Review") — blocks new dependencies with HIGH/CRITICAL advisories or licences incompatible with the project policy.
+- **PR policy** (`.github/workflows/pr-policy.yml`, "Pull Request Policy") — contributor PRs target `dev`; only `dev` release PRs and Release Please may target `main`.
+
+GitHub CodeQL default setup scans protected branches and PRs weekly and on relevant changes. Branch rulesets block HIGH-or-higher security alerts and enforce squash merges into `dev` and merge commits into `main`. `.github/workflows/scorecard.yml` publishes OpenSSF Scorecard results and SARIF on `main` and weekly.
 
 Deployment to Cloud Run is handled separately by `.github/workflows/deploy-cloudrun.yml` on push to `dev`/`main` (migrate then build/push image and deploy via Workload Identity Federation).

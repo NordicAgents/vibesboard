@@ -1,25 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-let isAdmin = false
+const TENANT_ID = '11111111-1111-4111-8111-111111111111'
+let role = 'MEMBER'
 vi.mock('@/lib/auth/route-handler', () => ({
   requireAuth: async () => ({
     ok: true as const,
     user: { id: 'member-1', email: 'member@example.test', name: null }
-  }),
-  requireTenantAdmin: async () =>
-    isAdmin
-      ? {
-          ok: true as const,
-          user: { id: 'admin-1', email: 'admin@example.test', name: null },
-          role: 'TENANT_ADMIN'
-        }
-      : {
-          ok: false as const,
-          response: new Response('Forbidden', { status: 403 })
-        }
+  })
 }))
 vi.mock('@/lib/tenant-context', () => ({
-  getActiveTenant: async () => 'tenant-1'
+  getActiveTenant: async () => TENANT_ID,
+  // Only the caller's own membership is visible, as in the real query.
+  listUserWorkspaces: async (_userId: string, tenantId?: string) =>
+    tenantId === TENANT_ID ? [{ id: TENANT_ID, role }] : []
 }))
 vi.mock('@vibesboard/policy/features', () => ({
   isFeatureEnabled: async () => true
@@ -40,7 +33,7 @@ const { DELETE, PATCH } = await import('./route.ts')
 const context = { params: Promise.resolve({ id: 'connection-1' }) }
 
 beforeEach(() => {
-  isAdmin = false
+  role = 'MEMBER'
   deleteDataConnectionMock.mockClear()
   updateDataConnectionMock.mockClear()
 })
@@ -65,5 +58,25 @@ describe('data connection administration', () => {
 
     expect(response.status).toBe(403)
     expect(updateDataConnectionMock).not.toHaveBeenCalled()
+  })
+
+  it('refuses an admin acting on a workspace they do not belong to', async () => {
+    role = 'TENANT_ADMIN'
+    const other = '22222222-2222-4222-8222-222222222222'
+    const response = await DELETE(
+      new Request('http://localhost?tenant_id=' + other),
+      context
+    )
+
+    expect(response.status).toBe(403)
+    expect(deleteDataConnectionMock).not.toHaveBeenCalled()
+  })
+
+  it('lets a workspace admin delete a connection', async () => {
+    role = 'TENANT_ADMIN'
+    const response = await DELETE(new Request('http://localhost'), context)
+
+    expect(response.ok).toBe(true)
+    expect(deleteDataConnectionMock).toHaveBeenCalledOnce()
   })
 })

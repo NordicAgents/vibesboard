@@ -13,6 +13,7 @@ import type {
   NotificationDocument,
   NotificationEvent
 } from '@vibesboard/contracts'
+import { queueMobileAlerts } from './mobile-alerts.ts'
 
 type Db = PostgresJsDatabase<typeof schema>
 
@@ -41,19 +42,24 @@ export async function createInAppNotification(
   },
   db: Db = getMigrateDb()
 ): Promise<NotificationDocument> {
-  const [row] = await db
-    .insert(notifications)
-    .values({
-      id: uuidv7(),
-      tenantId: params.tenantId,
-      agentId: params.agentId,
-      conversationId: params.conversationId,
-      event: params.event,
-      summary: params.summary,
-      read: false
-    })
-    .returning()
-  return rowToNotification(row)
+  return db.transaction(async tx => {
+    const [row] = await tx
+      .insert(notifications)
+      .values({
+        id: uuidv7(),
+        tenantId: params.tenantId,
+        agentId: params.agentId,
+        conversationId: params.conversationId,
+        event: params.event,
+        summary: params.summary,
+        read: false
+      })
+      .returning()
+    if (row.conversationId && process.env.MOBILE_PUSH_ENABLED === 'true') {
+      await queueMobileAlerts(tx, row.id, row.tenantId)
+    }
+    return rowToNotification(row)
+  })
 }
 
 export async function listNotifications(
@@ -62,10 +68,7 @@ export async function listNotifications(
   db: Db = getMigrateDb()
 ): Promise<NotificationDocument[]> {
   const where = opts.unreadOnly
-    ? and(
-        eq(notifications.tenantId, tenantId),
-        eq(notifications.read, false)
-      )
+    ? and(eq(notifications.tenantId, tenantId), eq(notifications.read, false))
     : eq(notifications.tenantId, tenantId)
   const rows = await db
     .select()

@@ -8,8 +8,8 @@ import {
   markAsRead,
   updateConversationAgentSettings
 } from '@vibesboard/channel-whatsapp/conversations'
-import { resumeConversation } from '@vibesboard/agents/conversations'
-import type { InboxConversationStatus } from '@vibesboard/contracts'
+import { getInboxAccount } from '@vibesboard/channel-whatsapp/accounts'
+import { patchInboxConversation } from '@/lib/patch-inbox-conversation'
 
 export const runtime = 'nodejs'
 
@@ -57,60 +57,6 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 }
 
 /**
- * Apply agent-related conversation updates (assignment, pause, handoff).
- * Extracted from PATCH to keep that handler's complexity manageable.
- */
-async function applyAgentConversationUpdates(
-  tenantId: string,
-  accountId: string,
-  contactPhone: string,
-  body: {
-    assignedAgentId?: string | null
-    agentPaused?: boolean
-    agentHandedOff?: boolean
-  }
-): Promise<void> {
-  const agentUpdates: {
-    assignedAgentId?: string | null
-    agentPaused?: boolean
-    agentHandedOff?: boolean
-  } = {}
-
-  if (body.assignedAgentId !== undefined) {
-    agentUpdates.assignedAgentId = body.assignedAgentId || null
-  }
-  if (body.agentPaused !== undefined) {
-    agentUpdates.agentPaused = body.agentPaused
-  }
-  if (body.agentHandedOff !== undefined) {
-    agentUpdates.agentHandedOff = body.agentHandedOff
-  }
-
-  if (Object.keys(agentUpdates).length === 0) return
-
-  await updateConversationAgentSettings(
-    tenantId,
-    accountId,
-    contactPhone,
-    agentUpdates
-  )
-
-  // When re-engaging the agent, reset the linked core conversation flag.
-  if (body.agentHandedOff === false) {
-    const convo = await getConversation(tenantId, accountId, contactPhone)
-    const effectiveAgentId = convo?.assignedAgentId || null
-    if (convo?.agentConversationId && effectiveAgentId) {
-      // The agent-side conversation lives in the core (Postgres) table.
-      await resumeConversation(
-        tenantId,
-        effectiveAgentId,
-        convo.agentConversationId
-      ).catch(() => {}) // Non-critical
-    }
-  }
-}
-
-/**
  * PATCH — Update conversation (status, assignee, mark as read).
  * Body: { status?, assignedTo?, markAsRead? }
  */
@@ -128,44 +74,18 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       )
     }
 
-    const body = await request.json()
-
-    if (body.status) {
-      const validStatuses: InboxConversationStatus[] = [
-        'open',
-        'resolved',
-        'snoozed'
-      ]
-      if (!validStatuses.includes(body.status)) {
-        return NextResponse.json(
-          { error: 'Invalid status. Must be: open, resolved, or snoozed' },
-          { status: 400 }
-        )
+    return await patchInboxConversation(
+      request,
+      [tenantId, accountId, contactPhone],
+      {
+        getInboxAccount,
+        getConversation,
+        updateConversationStatus,
+        assignConversation,
+        markAsRead,
+        updateConversationAgentSettings
       }
-      await updateConversationStatus(
-        tenantId,
-        accountId,
-        contactPhone,
-        body.status
-      )
-    }
-
-    if (body.assignedTo !== undefined) {
-      await assignConversation(
-        tenantId,
-        accountId,
-        contactPhone,
-        body.assignedTo
-      )
-    }
-
-    if (body.markAsRead) {
-      await markAsRead(tenantId, accountId, contactPhone)
-    }
-
-    await applyAgentConversationUpdates(tenantId, accountId, contactPhone, body)
-
-    return NextResponse.json({ success: true })
+    )
   } catch (error: any) {
     console.error('Update conversation error:', error)
     return NextResponse.json(

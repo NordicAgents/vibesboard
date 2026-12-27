@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { requireAuth, requireTenantAdmin } from '@/lib/auth/route-handler'
-import { getActiveTenant } from '@/lib/tenant-context'
-import { isFeatureEnabled } from '@vibesboard/policy/features'
+import { requireModelAdmin } from '@/lib/auth/model-admin'
 import {
   listLlmConfigs,
   createLlmConfig,
@@ -37,33 +35,6 @@ const createSchema = z
     }
   })
 
-async function guardAdminAndFlag(userId: string) {
-  const tenantId = await getActiveTenant(userId)
-  if (!tenantId)
-    return {
-      ok: false as const,
-      response: NextResponse.json(
-        { error: 'No active tenant' },
-        { status: 400 }
-      )
-    }
-
-  const adminResult = await requireTenantAdmin(tenantId)
-  if (!adminResult.ok)
-    return { ok: false as const, response: adminResult.response }
-
-  const enabled = await isFeatureEnabled(tenantId, 'BYO_LLM')
-  if (!enabled)
-    return {
-      ok: false as const,
-      response: NextResponse.json(
-        { error: 'BYO_LLM is not enabled for this workspace' },
-        { status: 403 }
-      )
-    }
-
-  return { ok: true as const, tenantId }
-}
 
 async function loadNetworkSettings(tenantId: string) {
   const row = await resolveTenantNetworkOpts(tenantId)
@@ -77,11 +48,8 @@ async function loadNetworkSettings(tenantId: string) {
  * GET /api/tenants/llm-configs
  * List LLM provider configs. Requires TENANT_ADMIN + BYO_LLM flag.
  */
-export async function GET() {
-  const authResult = await requireAuth()
-  if (!authResult.ok) return authResult.response
-
-  const guard = await guardAdminAndFlag(authResult.user.id)
+export async function GET(request: NextRequest) {
+  const guard = await requireModelAdmin(request)
   if (!guard.ok) return guard.response
 
   const configs = await listLlmConfigs(guard.tenantId)
@@ -93,10 +61,7 @@ export async function GET() {
  * Create a new LLM provider config. Requires TENANT_ADMIN + BYO_LLM flag.
  */
 export async function POST(request: NextRequest) {
-  const authResult = await requireAuth()
-  if (!authResult.ok) return authResult.response
-
-  const guard = await guardAdminAndFlag(authResult.user.id)
+  const guard = await requireModelAdmin(request)
   if (!guard.ok) return guard.response
 
   const body = await request.json().catch(() => null)

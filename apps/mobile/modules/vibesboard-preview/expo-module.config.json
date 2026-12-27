@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["VibesboardPreviewModule"] },
+  "android": { "modules": ["com.vibesboard.preview.VibesboardPreviewModule"] }
+}
