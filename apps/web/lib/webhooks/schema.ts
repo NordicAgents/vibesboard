@@ -22,7 +22,7 @@ export const WebhookPayloadSchema = z.object({
     z.object({
       id: z.string(),
       time: z.number(),
-      changes: z.array(z.record(z.unknown())).optional()
+      changes: z.array(z.record(z.string(), z.unknown())).optional()
     })
   )
 })

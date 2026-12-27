@@ -13,7 +13,7 @@ const VALID_TASKS = ['chat', 'embed', 'agent_creator', '*'] as const
 
 const setSchema = z.object({
   task: z.enum(VALID_TASKS),
-  configId: z.string().uuid().nullable() // null = clear the assignment
+  configId: z.guid().nullable() // null = clear the assignment
 })
 
 
