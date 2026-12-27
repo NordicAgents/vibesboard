@@ -123,7 +123,10 @@ class VibesboardPreviewModule : Module() {
     private fun showPhoto(file: File) {
       view.addView(image, MATCH_PARENT, MATCH_PARENT)
       worker.execute {
-        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val options = BitmapFactory.Options().apply {
+          inJustDecodeBounds = true
+          inSampleSize = 1
+        }
         BitmapFactory.decodeFile(file.path, options)
         while (max(options.outWidth, options.outHeight) / options.inSampleSize > 2048) {
           options.inSampleSize *= 2
