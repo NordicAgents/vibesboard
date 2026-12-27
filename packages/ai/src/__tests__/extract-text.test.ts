@@ -1,3 +1,5 @@
+import ExcelJS from 'exceljs'
+import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -83,5 +85,48 @@ describe('extractTextFromBuffer — supported formats still work', () => {
       'application/json',
     )
     expect(text).toContain('"k"')
+  })
+
+  // DOCX and XLSX go through mammoth and exceljs, whose transitive parsers are
+  // pinned by `overrides` in the root package.json. These read a real archive
+  // so an override that breaks a parser's API fails here, not on upload.
+  it('reads paragraphs and table cells from a .docx', async () => {
+    const zip = new JSZip()
+    zip.file(
+      '_rels/.rels',
+      `<?xml version="1.0"?>
+       <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+         <Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+       </Relationships>`,
+    )
+    zip.file(
+      'word/document.xml',
+      `<?xml version="1.0"?>
+       <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+         <w:p><w:r><w:t>Refund policy &amp; terms</w:t></w:r></w:p>
+         <w:tbl><w:tr><w:tc><w:p><w:r><w:t>30 days</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+       </w:body></w:document>`,
+    )
+    const text = await extractTextFromBuffer(
+      await zip.generateAsync({ type: 'nodebuffer' }),
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    )
+    expect(text).toContain('Refund policy & terms')
+    expect(text).toContain('30 days')
+  })
+
+  it('reads every sheet of an .xlsx', async () => {
+    const workbook = new ExcelJS.Workbook()
+    workbook.addWorksheet('Prices').addRows([
+      ['item', 'qty'],
+      ['bolt', 3],
+    ])
+    workbook.addWorksheet('Notes').addRow(['fragile'])
+    const text = await extractTextFromBuffer(
+      Buffer.from(await workbook.xlsx.writeBuffer()),
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    expect(text).toContain('# Sheet: Prices\nitem,qty\nbolt,3')
+    expect(text).toContain('# Sheet: Notes\nfragile')
   })
 })
