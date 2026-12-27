@@ -54,7 +54,7 @@
     "esbuild": "^0.25.12",
     "protobufjs": ">=7.5.6",
     "node-forge": ">=1.4.0",
-    "@xmldom/xmldom": ">=0.9.12",
+    "@xmldom/xmldom": ">=0.8.15 <0.9",
     "tmp": ">=0.2.6",
     "brace-expansion": ">=2.1.6 <3",
     "undici": ">=7.30.2 <8",
@@ -66,6 +66,11 @@
     "gray-matter>js-yaml": ">=3.15.2 <4",
     "smol-toml": ">=1.7.1",
     "source-map-js": ">=1.2.2",
-    "toml": ">=5.0.1"
+    "toml": ">=5.0.1",
+    "cross-spawn": "^7.1.1",
+    "htmlparser2": "^12.0.0",
+    "papaparse": "^5.7.1",
+    "parse5": "^8.1.1",
+    "unzipper": "^0.12.5"
   }
 }
