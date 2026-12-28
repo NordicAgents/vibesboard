@@ -11,7 +11,7 @@ import {
   hasTenantAdminAccess,
   isSuperAdmin
 } from '@vibesboard/policy/permissions'
-import { getActiveTenantId } from '@/lib/tenant-context'
+import { getActiveTenant } from '@/lib/tenant-context'
 import { FeatureGate } from '@/components/tenants/feature-gate-client'
 import { NotificationBell } from '@/components/notifications/notification-bell'
 
@@ -21,7 +21,7 @@ export async function Header() {
     ? await Promise.all([
         isSuperAdmin(session.user.id),
         hasTenantAdminAccess(session.user.id),
-        getActiveTenantId()
+        getActiveTenant(session.user.id)
       ])
     : [false, false, null]
 
