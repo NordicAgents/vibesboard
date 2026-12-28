@@ -38,7 +38,7 @@
     "@radix-ui/react-tabs": "^1.1.13",
     "@radix-ui/react-tooltip": "^1.2.8",
     "@types/mdx": "^2.0.14",
-    "@vercel/analytics": "^1.0.1",
+    "@vercel/analytics": "^2.0.1",
     "@vercel/og": "^1.4.0",
     "@vibesboard/adapter-better-auth": "workspace:*",
     "@vibesboard/adapter-google": "workspace:*",
