@@ -18,8 +18,8 @@
     "uuidv7": "^1.0.2"
   },
   "devDependencies": {
-    "@types/node": "^26.1.2",
-    "drizzle-orm": "^0.45.2",
+    "@types/node": "^26.6.12",
+    "drizzle-orm": "^0.45.4",
     "typescript": "^5.9.3"
   }
 }
