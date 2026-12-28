@@ -103,6 +103,24 @@ interface EnsureConversationArgs extends ConversationIdentifier {
   startNew?: boolean
 }
 
+/**
+ * Conversations have exactly one caller identity mode. Requiring the stored and
+ * supplied identity to match prevents a public visitor from attaching to a
+ * user-bound conversation (and vice versa) merely by learning its UUID.
+ */
+function isSameCaller(
+  existing: Pick<VibeAgentConversation, 'userId' | 'externalId'>,
+  { userId, externalId }: Pick<EnsureConversationArgs, 'userId' | 'externalId'>
+): boolean {
+  const userMatches = existing.userId
+    ? userId === existing.userId && !externalId
+    : !userId
+  const externalMatches = existing.externalId
+    ? externalId === existing.externalId && !userId
+    : !externalId
+  return userMatches && externalMatches
+}
+
 export async function ensureConversation(
   {
     tenantId,
@@ -137,17 +155,7 @@ export async function ensureConversation(
       if (existing.agentId !== agentId) {
         throw new Error('Conversation does not belong to agent')
       }
-      // Conversations have exactly one caller identity mode. Requiring the
-      // stored and supplied identity to match prevents a public visitor from
-      // attaching to a user-bound conversation (and vice versa) merely by
-      // learning its UUID.
-      const userIdentityMatches = existing.userId
-        ? userId === existing.userId && !externalId
-        : !userId
-      const externalIdentityMatches = existing.externalId
-        ? externalId === existing.externalId && !userId
-        : !externalId
-      if (!userIdentityMatches || !externalIdentityMatches) {
+      if (!isSameCaller(existing, { userId, externalId })) {
         throw new Error('Unauthorized conversation access')
       }
       return existing

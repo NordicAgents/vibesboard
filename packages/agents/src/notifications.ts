@@ -73,58 +73,47 @@ async function _dispatchAsync(payload: NotificationPayload): Promise<void> {
   if (!config.enabled) return
   if (!config.events.includes(event)) return
 
-  const external: Promise<void>[] = []
-
-  // 3. Check sub-flags and agent channel config, dispatch enabled channels
+  // 3. Send on each channel that both the agent and the workspace allow
+  const { email, webhook } = config
+  const webhookUrl = webhook?.enabled ? webhook.url : null
 
   if (config.inApp?.enabled) {
-    const flagEnabled = await isFeatureEnabled(
+    await sendIfAllowed(
       tenantId,
-      'AGENT_NOTIFICATIONS_INAPP'
+      'AGENT_NOTIFICATIONS_INAPP',
+      () => sendInAppNotification(payload),
+      'Could not persist activity and mobile deliveries'
     )
-    if (flagEnabled) {
-      await sendInAppNotification(payload).catch(() => {
-        console.error(
-          '[notifications] Could not persist activity and mobile deliveries'
-        )
-      })
-    }
-  }
-
-  if (config.email?.enabled) {
-    const flagEnabled = await isFeatureEnabled(
-      tenantId,
-      'AGENT_NOTIFICATIONS_EMAIL'
-    )
-    if (flagEnabled) {
-      external.push(
-        sendEmailNotification(payload, config.email.address).catch(() => {
-          console.error('[notifications] Email dispatch failed')
-        })
-      )
-    }
-  }
-
-  if (config.webhook?.enabled && config.webhook.url) {
-    const flagEnabled = await isFeatureEnabled(
-      tenantId,
-      'AGENT_NOTIFICATIONS_WEBHOOK'
-    )
-    if (flagEnabled) {
-      external.push(
-        sendWebhookNotification(
-          payload,
-          config.webhook.url,
-          config.webhook.secret
-        ).catch(() => {
-          console.error('[notifications] Webhook dispatch failed')
-        })
-      )
-    }
   }
 
   // Work left running after the response ends can be cut off by the host.
-  await Promise.all(external)
+  await Promise.all([
+    email?.enabled &&
+      sendIfAllowed(
+        tenantId,
+        'AGENT_NOTIFICATIONS_EMAIL',
+        () => sendEmailNotification(payload, email.address),
+        'Email dispatch failed'
+      ),
+    webhookUrl &&
+      sendIfAllowed(
+        tenantId,
+        'AGENT_NOTIFICATIONS_WEBHOOK',
+        () => sendWebhookNotification(payload, webhookUrl, webhook?.secret),
+        'Webhook dispatch failed'
+      )
+  ])
+}
+
+/** One channel failing must not stop the others. */
+async function sendIfAllowed(
+  tenantId: string,
+  flag: Parameters<typeof isFeatureEnabled>[1],
+  send: () => Promise<void>,
+  failure: string
+): Promise<void> {
+  if (!(await isFeatureEnabled(tenantId, flag))) return
+  await send().catch(() => console.error(`[notifications] ${failure}`))
 }
 
 // ─── Senders ─────────────────────────────────────────────────────────
