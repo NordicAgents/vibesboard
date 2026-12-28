@@ -23,12 +23,12 @@
     "@vibesboard/scheduling": "workspace:*",
     "@vibesboard/utils": "workspace:*",
     "crypto-js": "^4.2.0",
-    "drizzle-orm": "^0.45.2",
+    "drizzle-orm": "^0.45.4",
     "uuidv7": "^1.0.2"
   },
   "devDependencies": {
     "@types/crypto-js": "^4.2.2",
-    "@types/node": "^26.1.2",
+    "@types/node": "^26.6.12",
     "typescript": "^5.9.3"
   }
 }
