@@ -22,14 +22,14 @@
     "db:seed": "node --experimental-strip-types src/seed.ts"
   },
   "dependencies": {
-    "drizzle-orm": "^0.45.2",
+    "drizzle-orm": "^0.45.4",
     "postgres": "^3.4.5",
     "uuidv7": "^1.0.2",
     "server-only": "^0.0.1"
   },
   "devDependencies": {
-    "@types/node": "^26.1.2",
-    "drizzle-kit": "^0.31.10",
+    "@types/node": "^26.6.12",
+    "drizzle-kit": "^0.31.11",
     "typescript": "^5.9.3"
   }
 }

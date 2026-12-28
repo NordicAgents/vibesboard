@@ -31,4 +31,6 @@ jobs:
             SSPL-1.0
           # node-forge (pulled in by the Expo CLI in apps/mobile) is dual-licensed
           # "BSD-3-Clause OR GPL-2.0"; we use it under BSD-3-Clause.
-          allow-dependencies-licenses: pkg:npm/node-forge
+          # jszip (DOCX and spreadsheet handling) is "MIT OR GPL-3.0-or-later";
+          # we use it under MIT.
+          allow-dependencies-licenses: pkg:npm/node-forge, pkg:npm/jszip
