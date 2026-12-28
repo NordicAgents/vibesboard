@@ -131,7 +131,7 @@ export function AgentSetupTab({
             <div>
               <p className="text-sm font-medium">Allow anonymous chat</p>
               <p className="text-xs text-muted-foreground">
-                Require sign-in when disabled.
+                When off, visitors need a password or invite code.
               </p>
             </div>
             <Switch

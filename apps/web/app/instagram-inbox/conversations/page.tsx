@@ -323,6 +323,7 @@ export default function InstagramInboxConversationsPage() {
             <MessageThread
               tenantId={tenantId}
               accountId={selectedAccountId}
+              defaultAgentId={assignedAgentId}
               conversation={selectedConversation}
               messages={messages}
               onMessageSent={handleMessageSent}

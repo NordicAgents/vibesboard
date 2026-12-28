@@ -141,7 +141,7 @@ describe('GoogleSheetsProvider.appendRow', () => {
     const appendCall = calls[2]
     expect(appendCall.init?.method).toBe('POST')
     expect(appendCall.url).toContain('/values/')
-    expect(appendCall.url).toContain('append?valueInputOption=USER_ENTERED')
+    expect(appendCall.url).toContain('append?valueInputOption=RAW')
     expect(authHeader(appendCall.init)).toBe('Bearer tok')
     expect(JSON.parse(appendCall.init?.body as string)).toEqual({
       values: [['Ada', 'a@x.com']],

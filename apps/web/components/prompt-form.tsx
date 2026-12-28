@@ -25,6 +25,7 @@ export interface PromptProps {
   onSubmit: (value: string) => Promise<void>
   isLoading: boolean
   placeholder?: string
+  maxLength?: number
   onStop?: () => void
   onClose?: () => void
   canRegenerate?: boolean
@@ -60,6 +61,7 @@ export function PromptForm({
   input,
   setInput,
   isLoading,
+  maxLength,
   placeholder = 'Message…',
   onStop,
   onClose,
@@ -117,6 +119,7 @@ export function PromptForm({
             value={input}
             onChange={e => setInput(e.target.value)}
             placeholder={placeholder}
+            maxLength={maxLength}
             spellCheck={false}
             data-testid="chat-input"
             className="w-full resize-none bg-transparent text-[15px] leading-[1.65] text-[#222f30] placeholder:text-[#6f7f80] focus:outline-none disabled:opacity-50 dark:text-[#f5f8f7] dark:placeholder:text-[#7e8e8f]"

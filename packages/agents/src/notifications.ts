@@ -5,6 +5,7 @@ import { isFeatureEnabled } from '@vibesboard/policy/features'
 import type { VibeAgent } from '@vibesboard/contracts'
 import type { CompletionReason } from '@vibesboard/ai/completion'
 import { createInAppNotification, getUserEmail } from './notifications-db.ts'
+import { DEFAULT_NOTIFICATION_CONFIG } from './notification-defaults.ts'
 import { signPayload } from './webhook-utils.ts'
 import { safeFetch } from '@vibesboard/utils/safe-fetch'
 
@@ -41,7 +42,7 @@ export function mapCompletionToEvent(
 }
 
 /**
- * Wait for durable in-app and push writes. External webhook and email calls run independently.
+ * Waits for the in-app, push, email and webhook deliveries it starts.
  * Checks feature flags + agent config, then dispatches to enabled channels.
  * Never throws — all errors are logged and swallowed.
  */
@@ -68,9 +69,11 @@ async function _dispatchAsync(payload: NotificationPayload): Promise<void> {
   if (!masterEnabled) return
 
   // 2. Per-agent config gate
-  const config = agent.notificationConfig
-  if (!config?.enabled) return
+  const config = agent.notificationConfig ?? DEFAULT_NOTIFICATION_CONFIG
+  if (!config.enabled) return
   if (!config.events.includes(event)) return
+
+  const external: Promise<void>[] = []
 
   // 3. Check sub-flags and agent channel config, dispatch enabled channels
 
@@ -94,9 +97,11 @@ async function _dispatchAsync(payload: NotificationPayload): Promise<void> {
       'AGENT_NOTIFICATIONS_EMAIL'
     )
     if (flagEnabled) {
-      void sendEmailNotification(payload, config.email.address).catch(() => {
-        console.error('[notifications] Email dispatch failed')
-      })
+      external.push(
+        sendEmailNotification(payload, config.email.address).catch(() => {
+          console.error('[notifications] Email dispatch failed')
+        })
+      )
     }
   }
 
@@ -106,15 +111,20 @@ async function _dispatchAsync(payload: NotificationPayload): Promise<void> {
       'AGENT_NOTIFICATIONS_WEBHOOK'
     )
     if (flagEnabled) {
-      void sendWebhookNotification(
-        payload,
-        config.webhook.url,
-        config.webhook.secret
-      ).catch(() => {
-        console.error('[notifications] Webhook dispatch failed')
-      })
+      external.push(
+        sendWebhookNotification(
+          payload,
+          config.webhook.url,
+          config.webhook.secret
+        ).catch(() => {
+          console.error('[notifications] Webhook dispatch failed')
+        })
+      )
     }
   }
+
+  // Work left running after the response ends can be cut off by the host.
+  await Promise.all(external)
 }
 
 // ─── Senders ─────────────────────────────────────────────────────────
@@ -175,7 +185,8 @@ async function sendEmailNotification(
     .filter(Boolean)
     .join('\n')
 
-  await resend.emails.send({
+  // Resend reports a refusal in the result instead of throwing.
+  const { error } = await resend.emails.send({
     // Neutral placeholder: forks must set NOTIFICATION_EMAIL_FROM to their own
     // verified domain — never inherit a first-party sender.
     from:
@@ -184,6 +195,9 @@ async function sendEmailNotification(
     subject,
     text: lines
   })
+  if (error) {
+    console.error('[notifications] Email was refused:', error.name)
+  }
 }
 
 async function sendWebhookNotification(

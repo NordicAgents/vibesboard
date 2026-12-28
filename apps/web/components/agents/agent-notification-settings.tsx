@@ -5,6 +5,7 @@ import type {
   AgentNotificationConfig,
   NotificationEvent
 } from '@vibesboard/contracts'
+import { DEFAULT_NOTIFICATION_CONFIG } from '@vibesboard/agents/notification-defaults'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import {
@@ -24,14 +25,6 @@ interface Props {
   tenantId: string
 }
 
-const DEFAULT_CONFIG: AgentNotificationConfig = {
-  enabled: false,
-  events: ['completed', 'handoff', 'agent_handoff'],
-  inApp: { enabled: true },
-  email: { enabled: false },
-  webhook: { enabled: false }
-}
-
 const EVENT_LABELS: Record<NotificationEvent, string> = {
   completed: 'Completed',
   handoff: 'Handoff to Human',
@@ -44,7 +37,7 @@ export function AgentNotificationSettings({
   disabled,
   tenantId
 }: Props) {
-  const current = config ?? DEFAULT_CONFIG
+  const current = config ?? DEFAULT_NOTIFICATION_CONFIG
 
   const [subFlags, setSubFlags] = useState<Record<string, boolean>>({
     AGENT_NOTIFICATIONS_INAPP: true,

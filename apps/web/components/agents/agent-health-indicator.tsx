@@ -44,7 +44,7 @@ function computeHealthChecks(
     },
     {
       label: 'Notifications configured',
-      passed: !!(agent.notificationConfig as any)?.enabled,
+      passed: agent.notificationConfig?.enabled ?? true,
       hint: 'Set up alerts in Advanced Settings'
     }
   ]

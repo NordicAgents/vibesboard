@@ -86,6 +86,9 @@ function buildAuth() {
     sendResetPassword: ({ user, url }) => sendResetPasswordEmail({ user, url }),
   },
   emailVerification: {
+    // The link already proves who they are; asking for the password again left
+    // new users signed out on the marketing page.
+    autoSignInAfterVerification: true,
     sendVerificationEmail: ({ user, url }) => sendVerifyEmail({ user, url }),
   },
   socialProviders: {

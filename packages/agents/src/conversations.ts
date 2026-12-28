@@ -94,6 +94,13 @@ interface EnsureConversationArgs extends ConversationIdentifier {
   tenantId: string
   agentId: string
   initialMessages?: Message[]
+  /**
+   * Start a fresh conversation when no conversationId is given, instead of
+   * continuing the caller's last one. Web chat opens empty on every visit, so
+   * continuing would overwrite what the visitor said last time. Messaging
+   * channels, where the thread really is continuous, leave this off.
+   */
+  startNew?: boolean
 }
 
 export async function ensureConversation(
@@ -103,7 +110,8 @@ export async function ensureConversation(
     conversationId,
     userId,
     externalId,
-    initialMessages = []
+    initialMessages = [],
+    startNew = false
   }: EnsureConversationArgs,
   db?: Db
 ): Promise<VibeAgentConversation> {
@@ -116,7 +124,8 @@ export async function ensureConversation(
           conversationId,
           userId,
           externalId,
-          initialMessages
+          initialMessages,
+          startNew
         },
         scopedDb
       )
@@ -145,7 +154,7 @@ export async function ensureConversation(
     }
   }
 
-  if (!conversationId && externalId) {
+  if (!conversationId && externalId && !startNew) {
     const [row] = await db
       .select()
       .from(conversationsTable)

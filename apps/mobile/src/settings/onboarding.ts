@@ -42,7 +42,6 @@ export type Channel = 'whatsapp' | 'instagram'
 export type Service =
   | Channel
   | 'calendar'
-  | 'sheets'
   | 'settings'
   | 'links'
   | 'models'
@@ -99,7 +98,6 @@ export function connectionServices(role: string) {
       ['whatsapp', 'Connect WhatsApp'],
       ['instagram', 'Connect Instagram'],
       ['calendar', 'Connect Google Calendar'],
-      ['sheets', 'Connect Google Sheets'],
       ['models', 'Model providers'],
       ['links', 'Agent links'],
       ['settings', 'Workspace settings and branding']

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   Bell,
   CheckCircle2,
@@ -9,7 +9,12 @@ import {
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import type { NotificationDocument } from '@vibesboard/contracts'
-import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { cn } from '@vibesboard/utils'
 
 interface Props {
@@ -24,7 +29,6 @@ export function NotificationBell({ tenantId }: Props) {
   const [isOpen, setIsOpen] = useState(false)
   const [notifications, setNotifications] = useState<NotificationDocument[]>([])
   const [loading, setLoading] = useState(false)
-  const dropdownRef = useRef<HTMLDivElement>(null)
 
   // Poll unread count
   const fetchCount = useCallback(async () => {
@@ -61,28 +65,10 @@ export function NotificationBell({ tenantId }: Props) {
     }
   }, [])
 
-  const handleToggle = () => {
-    const next = !isOpen
-    setIsOpen(next)
-    if (next) {
-      fetchNotifications()
-    }
+  const handleOpenChange = (open: boolean) => {
+    setIsOpen(open)
+    if (open) fetchNotifications()
   }
-
-  // Close on outside click
-  useEffect(() => {
-    if (!isOpen) return
-    const handler = (e: MouseEvent) => {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(e.target as Node)
-      ) {
-        setIsOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [isOpen])
 
   const handleMarkAllRead = async () => {
     const unreadIds = notifications.filter(n => !n.read).map(n => n.id)
@@ -115,7 +101,9 @@ export function NotificationBell({ tenantId }: Props) {
       setUnreadCount(prev => Math.max(0, prev - 1))
     }
     router.push(
-      `/agents/${notification.agentId}/conversations/${notification.conversationId}`
+      notification.conversationId
+        ? `/agents/${notification.agentId}/conversations/${notification.conversationId}`
+        : `/agents/${notification.agentId}`
     )
   }
 
@@ -133,9 +121,8 @@ export function NotificationBell({ tenantId }: Props) {
   }
 
   return (
-    <div className="relative" ref={dropdownRef}>
-      <button
-        onClick={handleToggle}
+    <DropdownMenu open={isOpen} onOpenChange={handleOpenChange}>
+      <DropdownMenuTrigger
         className="relative flex items-center justify-center rounded-full p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         aria-label="Notifications"
       >
@@ -145,83 +132,85 @@ export function NotificationBell({ tenantId }: Props) {
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
-      </button>
+      </DropdownMenuTrigger>
 
-      {isOpen && (
-        <div className="bg-surface absolute right-0 top-full z-50 mt-2 w-80 rounded-xl border shadow-lg">
-          {/* Header */}
-          <div className="flex items-center justify-between border-b px-4 py-3">
-            <p className="text-sm font-medium">Notifications</p>
-            {unreadCount > 0 && (
-              <button
-                onClick={handleMarkAllRead}
-                className="text-xs text-muted-foreground hover:text-foreground"
-              >
-                Mark all read
-              </button>
-            )}
-          </div>
-
-          {/* List */}
-          <div className="max-h-80 overflow-y-auto">
-            {loading ? (
-              <div className="px-4 py-8 text-center text-sm text-muted-foreground">
-                Loading...
-              </div>
-            ) : notifications.length === 0 ? (
-              <div className="px-4 py-8 text-center text-sm text-muted-foreground">
-                No notifications
-              </div>
-            ) : (
-              notifications.map(notification => (
-                <button
-                  key={notification.id}
-                  onClick={() => handleClickNotification(notification)}
-                  className={cn(
-                    'hover:bg-hover flex w-full items-start gap-3 px-4 py-3 text-left transition-colors',
-                    !notification.read && 'bg-accent-orange/5'
-                  )}
-                >
-                  <div className="mt-0.5 flex-shrink-0">
-                    {notification.event === 'handoff' ? (
-                      <ArrowRightCircle className="size-4 text-amber-500" />
-                    ) : notification.event === 'agent_handoff' ? (
-                      <ArrowRightLeft className="size-4 text-blue-500" />
-                    ) : (
-                      <CheckCircle2 className="size-4 text-green-500" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <p className="truncate text-sm font-medium">
-                        {notification.agentName}
-                      </p>
-                      {!notification.read && (
-                        <span className="size-1.5 flex-shrink-0 rounded-full bg-accent-orange" />
-                      )}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {notification.event === 'handoff'
-                        ? 'Needs human handoff'
-                        : notification.event === 'agent_handoff'
-                          ? 'Transferred to another agent'
-                          : 'Conversation completed'}
-                    </p>
-                    {notification.summary && (
-                      <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
-                        {notification.summary}
-                      </p>
-                    )}
-                    <p className="mt-1 text-[10px] text-muted-foreground/60">
-                      {timeAgo(notification.createdAt)}
-                    </p>
-                  </div>
-                </button>
-              ))
-            )}
-          </div>
+      <DropdownMenuContent
+        align="end"
+        collisionPadding={8}
+        className="w-80 rounded-xl p-0"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between border-b px-4 py-3">
+          <p className="text-sm font-medium">Notifications</p>
+          {unreadCount > 0 && (
+            <button
+              onClick={handleMarkAllRead}
+              className="text-xs text-muted-foreground hover:text-foreground"
+            >
+              Mark all read
+            </button>
+          )}
         </div>
-      )}
-    </div>
+
+        {/* List */}
+        <div className="max-h-80 overflow-y-auto">
+          {loading ? (
+            <div className="px-4 py-8 text-center text-sm text-muted-foreground">
+              Loading...
+            </div>
+          ) : notifications.length === 0 ? (
+            <div className="px-4 py-8 text-center text-sm text-muted-foreground">
+              No notifications
+            </div>
+          ) : (
+            notifications.map(notification => (
+              <DropdownMenuItem
+                key={notification.id}
+                onSelect={() => handleClickNotification(notification)}
+                className={cn(
+                  'hover:bg-hover flex w-full items-start gap-3 px-4 py-3 text-left transition-colors',
+                  !notification.read && 'bg-accent-orange/5'
+                )}
+              >
+                <div className="mt-0.5 flex-shrink-0">
+                  {notification.event === 'handoff' ? (
+                    <ArrowRightCircle className="size-4 text-amber-500" />
+                  ) : notification.event === 'agent_handoff' ? (
+                    <ArrowRightLeft className="size-4 text-blue-500" />
+                  ) : (
+                    <CheckCircle2 className="size-4 text-green-500" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <p className="truncate text-sm font-medium">
+                      {notification.agentName}
+                    </p>
+                    {!notification.read && (
+                      <span className="size-1.5 flex-shrink-0 rounded-full bg-accent-orange" />
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {notification.event === 'handoff'
+                      ? 'Wants a person to follow up'
+                      : notification.event === 'agent_handoff'
+                        ? 'Transferred to another agent'
+                        : 'Conversation completed'}
+                  </p>
+                  {notification.summary && (
+                    <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+                      {notification.summary}
+                    </p>
+                  )}
+                  <p className="mt-1 text-[10px] text-muted-foreground/60">
+                    {timeAgo(notification.createdAt)}
+                  </p>
+                </div>
+              </DropdownMenuItem>
+            ))
+          )}
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

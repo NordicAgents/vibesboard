@@ -133,15 +133,27 @@ describe('DirectRetriever.build — file content', () => {
 })
 
 describe('DirectRetriever.build — file budget & overflow', () => {
-  it('sets hasOverflow when a file would exceed the 60% file budget', async () => {
+  it('includes only the beginning of a file that exceeds the budget', async () => {
     readFullFileContent.mockResolvedValue(
-      file('huge.txt', 'x'.repeat(FILE_BUDGET + 1))
+      file('huge.txt', 'x'.repeat(80_000))
     )
     const r = new DirectRetriever(cfg({ fileKeys: ['huge'] }))
     const result = await r.build()
     expect(result.hasOverflow).toBe(true)
-    expect(result.sources).toEqual([])
-    expect(result.contextText).toBe('')
+    expect(result.contextText).toContain('huge.txt (beginning only)')
+    expect(result.contextText.length).toBeLessThan(31_000)
+  })
+
+  it('leaves room for web pages when the agent has any', async () => {
+    fetchUrlContent.mockResolvedValue(urlOk('https://x.com/a', 'T', 'page'))
+    readFullFileContent.mockResolvedValue(
+      file('huge.txt', 'x'.repeat(80_000))
+    )
+    const result = await new DirectRetriever(
+      cfg({ fileKeys: ['huge'], sourceUrls: ['https://x.com/a'] })
+    ).build()
+    expect(result.contextText).toContain('page')
+    expect(result.contextText.length).toBeLessThan(FILE_BUDGET + 200)
   })
 
   it('includes a file exactly at the budget boundary (<= budget)', async () => {
@@ -154,17 +166,15 @@ describe('DirectRetriever.build — file budget & overflow', () => {
     expect(result.sources).toEqual(['exact.txt'])
   })
 
-  it('greedily packs ascending by size and overflows the file that no longer fits', async () => {
-    // Files are sorted ascending by charCount, then packed in order:
-    //   tiny  = 20           -> fits (20 <= 18000), used = 20
-    //   bulky = budget - 10  -> 20 + 17990 = 18010 > 18000 -> overflows
+  it('packs the smallest files first and overflows the one that no longer fits', async () => {
     readFullFileContent
-      .mockResolvedValueOnce(file('bulky.txt', 'b'.repeat(FILE_BUDGET - 10)))
+      .mockResolvedValueOnce(file('bulky.txt', 'b'.repeat(29_990)))
       .mockResolvedValueOnce(file('tiny.txt', 't'.repeat(20)))
     const r = new DirectRetriever(cfg({ fileKeys: ['bulky', 'tiny'] }))
     const result = await r.build()
-    // The tiny file is packed first (smaller); the bulky one overflows.
-    expect(result.sources).toEqual(['tiny.txt'])
+    expect(result.contextText.indexOf('tiny.txt')).toBeLessThan(
+      result.contextText.indexOf('bulky.txt (beginning only)')
+    )
     expect(result.hasOverflow).toBe(true)
   })
 

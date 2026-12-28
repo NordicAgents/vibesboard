@@ -11,6 +11,12 @@ import {
   getConversation,
   recordConversationHandoff
 } from '@vibesboard/agents/conversations'
+import {
+  MAX_CHAT_MESSAGE_LENGTH,
+  buildChatHistory,
+  isAutomaticMessage,
+  recentMessages
+} from '@vibesboard/agents/chat-history'
 import { maybeAutoSummarize } from '@vibesboard/agents/auto-summarize'
 import { runAgentStream } from '@vibesboard/ai/runtime'
 import { nanoid } from '@vibesboard/utils'
@@ -39,6 +45,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  let openConversationId: string | undefined
   try {
     const { id } = await params
     const authResult = await requireAuth()
@@ -74,18 +81,41 @@ export async function POST(
 
     const body = await req.json()
     const payload = agentChatRequestSchema.parse(body)
-    const normalizedMessages = payload.messages.map(message => ({
+    const incomingMessages = payload.messages.map(message => ({
       ...message,
       id: message.id ?? nanoid()
     })) as Message[]
+    if (
+      (incomingMessages.at(-1)?.content.length ?? 0) > MAX_CHAT_MESSAGE_LENGTH
+    ) {
+      return NextResponse.json(
+        {
+          error: 'message_too_long',
+          message: `That message is too long. Please keep it under ${MAX_CHAT_MESSAGE_LENGTH.toLocaleString('en')} characters.`
+        },
+        { status: 400 }
+      )
+    }
 
     const conversation = await ensureConversation({
       tenantId: agent.tenantId!,
       agentId: agent.id,
       conversationId: payload.conversationId,
       userId: user.id,
-      initialMessages: normalizedMessages
+      initialMessages: incomingMessages.filter(m => !isAutomaticMessage(m))
     })
+    openConversationId = conversation.id
+
+    const isFirstTurn = !payload.conversationId
+    const history = isFirstTurn
+      ? incomingMessages
+      : buildChatHistory({
+          stored: conversation.messages ?? [],
+          incoming: incomingMessages,
+          regenerate: payload.regenerate
+        })
+    const savedHistory = history.filter(m => !isAutomaticMessage(m))
+    const normalizedMessages = recentMessages(history)
 
     // Determine which agent actually handles this request
     let activeAgent = agent
@@ -162,6 +192,23 @@ export async function POST(
       }
     }
 
+    // Use per-agent response counts from the conversation document
+    const agentResponseCount =
+      conversation.responseCounts?.[activeAgent.id] ?? 0
+    if (
+      activeAgent.maxResponses &&
+      agentResponseCount >= activeAgent.maxResponses
+    ) {
+      return NextResponse.json(
+        {
+          error: 'conversation_limit_reached',
+          message:
+            'This chat has reached its limit. Reload the page to start a new one.'
+        },
+        { status: 403 }
+      )
+    }
+
     // Atomically reserve a response slot for the agent that will actually handle
     // this request. This covers both the non-handoff case (activeAgent === agent)
     // and the handoff case, and prevents concurrent requests from racing past
@@ -201,14 +248,21 @@ export async function POST(
         ]
       : normalizedMessages
 
-    // Use per-agent response counts from the conversation document
-    const agentResponseCount =
-      conversation.responseCounts?.[activeAgent.id] ?? 0
-
     // Calculate remaining responses using the active agent's config
     const remainingResponses = activeAgent.maxResponses
       ? activeAgent.maxResponses - agentResponseCount
       : null
+
+    // Save the visitor's message before asking the model, so it survives even
+    // if the model never answers.
+    if (!isFirstTurn) {
+      await updateConversationMessages({
+        tenantId: agent.tenantId!,
+        agentId: agent.id,
+        conversationId: conversation.id,
+        messages: savedHistory
+      })
+    }
 
     const stream = await runAgentStream({
       agent: activeAgent,
@@ -219,7 +273,7 @@ export async function POST(
         const reason = detectCompletionMarker(completion)
         const cleanedCompletion = stripCompletionMarkers(completion)
         const nextMessages = [
-          ...normalizedMessages,
+          ...savedHistory,
           {
             id: nanoid(),
             role: 'assistant' as const,
@@ -319,7 +373,8 @@ export async function POST(
       stream,
       activeAgent.maxResponses,
       agentResponseCount,
-      handoffTargetNames
+      handoffTargetNames,
+      { keepSuggestions: true }
     )
 
     const currentRemainingResponses = activeAgent.maxResponses
@@ -346,9 +401,25 @@ export async function POST(
     })
   } catch (err) {
     console.error('[agent-chat] handler failed:', err)
+    if (err instanceof Error && err.name === 'ZodError') {
+      return NextResponse.json(
+        {
+          error: 'invalid_request',
+          message:
+            'That message could not be sent. Please reload and try again.'
+        },
+        { status: 400 }
+      )
+    }
     return NextResponse.json(
       { error: 'Chat request failed. Please try again.' },
-      { status: 500 }
+      {
+        status: 500,
+        // Lets "Try again" continue this conversation instead of opening another.
+        headers: openConversationId
+          ? { 'x-conversation-id': openConversationId }
+          : undefined
+      }
     )
   }
 }

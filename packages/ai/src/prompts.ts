@@ -291,14 +291,54 @@ interface PromptOptions {
   hasFileOverflow?: boolean
   handoffTargetNames?: Record<string, string>
   remainingResponses?: number | null
+  /** The reader is a visitor on the public page or website widget. */
+  webVisitor?: boolean
+  now?: Date
 }
+
+/** Agents were guessing the date, so "tomorrow" and "are you open" went wrong. */
+function getDateInstructions(agent: VibeAgent, now: Date): string {
+  const timezone =
+    agent.schedulingConfig?.timezone ||
+    agent.bookingConfig?.resources?.[0]?.timezone ||
+    'UTC'
+  let local: string
+  try {
+    local = now.toLocaleString('en-GB', {
+      timeZone: timezone,
+      dateStyle: 'full',
+      timeStyle: 'short'
+    })
+  } catch {
+    return `## Date\nIt is ${now.toISOString()} (UTC).`
+  }
+  return `## Date and time
+It is ${local} (${timezone}). Use this for "today", "tomorrow" and weekdays.${
+    timezone === 'UTC'
+      ? ' You do not know the local time of the business or the user, so do not state whether it is open at this moment; give the opening hours instead.'
+      : ''
+  }`
+}
+
+const ACCURACY_INSTRUCTIONS = `## Accuracy
+- State prices, opening hours, availability, addresses, contact details and policies ONLY if they appear in your instructions, the reference material, a tool result or what the user told you.
+- If you do not have the answer, say so plainly and suggest contacting the business. Never guess or fill gaps with typical values.
+- Never say something was booked, sent, saved or changed unless a tool result confirms it.`
+
+const WEB_VISITOR_INSTRUCTIONS = `## When the user wants a person
+You cannot connect this chat to a person live, so never say you are transferring them. Offer to pass on a message: ask for their name and how to reach them. Once they have given contact details, tell them the message has been passed on for follow-up and end your response with exactly: ${COMPLETION_MARKERS.HANDOFF_TO_HUMAN}`
 
 export function buildAgentSystemPrompt(
   agent: VibeAgent,
   context?: string | null,
   options?: PromptOptions
 ) {
-  const { hasFileOverflow = false, remainingResponses } = options ?? {}
+  const {
+    hasFileOverflow = false,
+    remainingResponses,
+    webVisitor = false,
+    now = new Date()
+  } = options ?? {}
 
   const toolsText = agent.tools.length
     ? agent.tools
@@ -405,6 +445,10 @@ ${fileSearchGuidance ? `\n${fileSearchGuidance}` : ''}${webFetchGuidance ? `\n${
 Context:
 ${contextBlock}
 
+${getDateInstructions(agent, now)}
+
+${ACCURACY_INSTRUCTIONS}
+${webVisitor ? `\n${WEB_VISITOR_INSTRUCTIONS}\n` : ''}
 Always respond in the same language as the user. Keep answers concise unless the user explicitly asks for depth.
 
 ${groundingClosure}`

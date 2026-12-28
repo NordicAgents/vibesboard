@@ -1,5 +1,6 @@
 // lib/agent/actions/shared/calendar.test.ts
 import { describe, expect, it } from 'vitest'
+import { wallClockToInstant } from './calendar.ts'
 
 // Pure functions replicated from calendar.ts because the original test
 // runner could not resolve the @/ path alias used by that module's other
@@ -113,5 +114,21 @@ describe('formatSlotDisplay', () => {
   it('returns raw string on invalid date', () => {
     const result = formatSlotDisplay('bad-date', 'UTC')
     expect(typeof result === 'string').toBe(true)
+  })
+})
+
+describe('wallClockToInstant', () => {
+  it.each([
+    ['2026-07-01T14:00:00', 'Europe/Stockholm', '2026-07-01T12:00:00.000Z'],
+    ['2026-12-01T14:00:00', 'Europe/Stockholm', '2026-12-01T13:00:00.000Z'],
+    ['2026-03-29T03:30:00', 'Europe/Stockholm', '2026-03-29T01:30:00.000Z'],
+    ['2026-07-01T14:00:00', 'Asia/Kolkata', '2026-07-01T08:30:00.000Z'],
+    ['2026-07-01T14:00:00Z', 'Asia/Kolkata', '2026-07-01T14:00:00.000Z']
+  ])('%s in %s', (time, zone, expected) => {
+    expect(wallClockToInstant(time, zone)?.toISOString()).toBe(expected)
+  })
+
+  it('returns null for something that is not a time', () => {
+    expect(wallClockToInstant('tomorrow', 'UTC')).toBeNull()
   })
 })

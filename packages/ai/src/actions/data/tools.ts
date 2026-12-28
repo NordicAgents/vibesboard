@@ -82,7 +82,32 @@ async function logDataAction(
   }
 }
 
+/** Labels of the required questions that `data` has no answer for. */
+function missingRequiredFields(
+  data: Record<string, any>,
+  ctx: DataToolContext
+): string[] {
+  const answered = new Set(
+    Object.entries(data)
+      .filter(([, value]) => value != null && String(value).trim() !== '')
+      .map(([key]) => key.trim().toLowerCase())
+  )
+  return (ctx.agent.collectionFields ?? [])
+    .filter(field => {
+      if (!field.required) return false
+      const column = ctx.config.fieldMappings.find(
+        m => m.collectionFieldId === field.id
+      )?.targetColumn
+      return ![field.id, field.label, column].some(
+        name => name && answered.has(name.trim().toLowerCase())
+      )
+    })
+    .map(field => field.label)
+}
+
 function buildSubmitDataTool(ctx: DataToolContext): RegisteredTool {
+  // Tools are built per reply, so this stops a model that calls twice in one.
+  const submitted = new Set<string>()
   return {
     function: {
       name: 'submit_data',
@@ -110,12 +135,20 @@ function buildSubmitDataTool(ctx: DataToolContext): RegisteredTool {
         return 'Please provide data as key-value pairs. Example: {"Name": "John", "Email": "john@example.com"}'
       }
 
+      const missing = missingRequiredFields(rawData, ctx)
+      if (missing.length > 0) {
+        return `NOT submitted. Ask the user for: ${missing.join(', ')}. Then call submit_data again, using exactly these names as keys.`
+      }
+      const fingerprint = JSON.stringify(rawData)
+      if (submitted.has(fingerprint)) return 'Already submitted. Do not submit it again.'
+
       try {
         const accessToken = await getValidDataAccessToken(ctx.connection)
         const provider = createDataProvider(ctx.connection, accessToken)
         const mappedData = mapDataToColumns(rawData, ctx.config)
 
         const result = await provider.appendRow(mappedData)
+        submitted.add(fingerprint)
 
         await logDataAction(
           ctx,

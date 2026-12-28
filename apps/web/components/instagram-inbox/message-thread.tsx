@@ -26,6 +26,8 @@ interface MessageThreadProps {
   accountId: string
   conversation: InstagramInboxConversationDocument
   messages: InstagramInboxMessageDocument[]
+  /** The agent that answers when the conversation has none of its own. */
+  defaultAgentId?: string | null
   onMessageSent: () => void
 }
 
@@ -70,6 +72,7 @@ function getMessageText(msg: InstagramInboxMessageDocument): string {
 }
 
 export function MessageThread({
+  defaultAgentId,
   tenantId,
   accountId,
   conversation,
@@ -84,7 +87,7 @@ export function MessageThread({
     conversation.windowExpiresAt &&
     new Date(conversation.windowExpiresAt) > new Date()
 
-  const hasAgent = !!conversation.assignedAgentId
+  const hasAgent = !!(conversation.assignedAgentId || defaultAgentId)
   const agentPaused = !!conversation.agentPaused
   const agentHandedOff = !!conversation.agentHandedOff
 
@@ -132,6 +135,9 @@ export function MessageThread({
       }
 
       setText('')
+      if (hasAgent && !agentPaused && !agentHandedOff) {
+        toast('Agent paused while you reply. Resume it when you are done.')
+      }
       onMessageSent()
     } catch (err: any) {
       toast.error(err.message || 'Failed to send message')

@@ -240,11 +240,19 @@ export async function streamText({
                 if (onToken) await onToken(payload.delta)
                 controller.enqueue(encoder.encode(payload.delta))
               }
+              if (
+                payload?.type === 'error' ||
+                payload?.type === 'response.failed'
+              ) {
+                throw new Error('The model provider returned an error.')
+              }
               if (payload?.type === 'response.completed') {
                 streamUsage = parseUsage(payload?.response?.usage)
               }
             }
           }
+
+          if (!full.trim()) throw new Error('The model returned an empty reply.')
 
           if (onDone) {
             await onDone(full, streamUsage)

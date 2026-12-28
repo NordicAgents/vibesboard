@@ -37,7 +37,7 @@ vi.mock('@vibesboard/adapter-postgres/client', () => ({
 }))
 vi.mock('@vibesboard/adapter-postgres/schema', () => ({ files: {} }))
 
-const { extractTextFromBuffer } = await import('./file-search.ts')
+const { extractTextFromBuffer, cellToText } = await import('./file-search.ts')
 
 describe('image extraction provider routing', () => {
   beforeEach(() => {
@@ -63,5 +63,19 @@ describe('image extraction provider routing', () => {
     )
     expect(generateText).toHaveBeenCalledOnce()
     expect(chatCompletionWithVision).not.toHaveBeenCalled()
+  })
+})
+
+describe('cellToText', () => {
+  it.each<[unknown, string]>([
+    [{ formula: 'A1*2', result: 45 }, '45'],
+    [{ richText: [{ text: 'Hair' }, { text: 'cut' }] }, 'Haircut'],
+    [{ text: 'Book', hyperlink: 'https://x.test' }, 'Book'],
+    [{ error: '#REF!' }, '#REF!'],
+    [new Date('2026-12-28T00:00:00Z'), '2026-12-28'],
+    [null, ''],
+    [12.5, '12.5']
+  ])('%o', (value, expected) => {
+    expect(cellToText(value)).toBe(expected)
   })
 })

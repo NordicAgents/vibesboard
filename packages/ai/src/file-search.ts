@@ -94,6 +94,23 @@ const extractFromHtml = (raw: string) =>
     raw.replace(htmlNonContentBlockRegex, ' ').replace(htmlTagRegex, ' ')
   )
 
+/** What a spreadsheet cell shows. ExcelJS returns objects for formulas, links and styled text. */
+export function cellToText(value: unknown): string {
+  if (value == null) return ''
+  if (value instanceof Date) return value.toISOString().replace(/T00:00:00.000Z$/, '')
+  if (typeof value !== 'object') return String(value)
+  const cell = value as {
+    result?: unknown
+    richText?: Array<{ text?: string }>
+    text?: unknown
+    error?: string
+  }
+  if (cell.richText) return cell.richText.map(part => part.text ?? '').join('')
+  if (cell.text !== undefined) return cellToText(cell.text)
+  if (cell.result !== undefined) return cellToText(cell.result)
+  return cell.error ?? ''
+}
+
 const extractFromWorkbook = async (buffer: Buffer) => {
   await assertZipArchiveWithinLimits(buffer)
   const ExcelJS = await import('exceljs')
@@ -116,7 +133,7 @@ const extractFromWorkbook = async (buffer: Buffer) => {
           `Workbook exceeds the extraction limit (${MAX_WORKBOOK_ROWS} rows or ${MAX_WORKBOOK_CELLS} cells).`
         )
       }
-      rows.push(values.map(v => (v != null ? String(v) : '')).join(','))
+      rows.push(values.map(cellToText).join(','))
     })
     if (rows.length > 0) {
       parts.push(`# Sheet: ${worksheet.name}\n${rows.join('\n')}`)
