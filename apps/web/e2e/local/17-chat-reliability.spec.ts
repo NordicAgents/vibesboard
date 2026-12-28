@@ -182,3 +182,21 @@ test('on a phone the widget button does not cover the chat', async ({
   await expect(bubble).toBeVisible()
   await page.context().close()
 })
+
+test('text typed before the widget finishes loading is kept', async ({
+  page
+}) => {
+  let finishLoading = () => {}
+  const held = new Promise<void>(resolve => (finishLoading = resolve))
+  await page.route('**/_next/static/**', async route => {
+    if (route.request().resourceType() === 'script') await held
+    await route.continue()
+  })
+  await page.goto(`/widget/${agentId}?embed=true&theme=light`, {
+    waitUntil: 'commit'
+  })
+  await page.getByTestId('chat-input').fill('hello')
+  finishLoading()
+  await page.getByRole('button', { name: 'Send message' }).click()
+  await expect(page.getByText(REPLY).first()).toBeVisible()
+})

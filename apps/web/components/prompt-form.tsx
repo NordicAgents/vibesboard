@@ -86,6 +86,14 @@ export function PromptForm({
     }
   }, [])
 
+  // The box can be typed in before React takes over, and React is not told
+  // about that text. Pick it up before the next render replaces it.
+  React.useLayoutEffect(() => {
+    const typedEarly = inputRef.current?.value
+    if (typedEarly && !input) setInput(typedEarly)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []) // only on mount
+
   const showStop = Boolean(isLoading && onStop)
 
   return (
