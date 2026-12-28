@@ -18,9 +18,9 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^4.0.38",
-    "@ai-sdk/google": "^4.0.43",
-    "@ai-sdk/openai": "^4.0.41",
+    "@ai-sdk/anthropic": "^4.0.126",
+    "@ai-sdk/google": "^4.0.147",
+    "@ai-sdk/openai": "^4.0.142",
     "@vibesboard/adapter-openai": "workspace:*",
     "@vibesboard/hybrid-memory": "workspace:*",
     "@vibesboard/adapter-postgres": "workspace:*",
@@ -34,9 +34,9 @@
     "@vibesboard/scheduling": "workspace:*",
     "@vibesboard/utils": "workspace:*",
     "ai": "^7.0.64",
-    "drizzle-orm": "^0.45.2",
+    "drizzle-orm": "^0.45.4",
     "exceljs": "^4.4.0",
-    "jszip": "3.10.1",
+    "jszip": "3.10.2",
     "jsdom": "^30.0.1",
     "mammoth": "^1.12.3",
     "nanoid": "^5.1.16",
@@ -47,7 +47,7 @@
   },
   "devDependencies": {
     "@types/jsdom": "^27.0.0",
-    "@types/node": "^26.1.2",
+    "@types/node": "^26.6.12",
     "typescript": "^5.9.3"
   }
 }
