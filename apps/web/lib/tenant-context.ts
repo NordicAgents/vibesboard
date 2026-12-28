@@ -63,7 +63,7 @@ function rowToTenantDocument(row: {
   }
 }
 
-export async function getActiveTenantId(): Promise<string | null> {
+async function readActiveTenantCookie(): Promise<string | null> {
   const cookieStore = await cookies()
   const value = cookieStore.get(ACTIVE_TENANT_COOKIE)?.value || null
   // Ignore a stale/invalid active-tenant cookie (e.g. a legacy non-UUID ID
@@ -84,19 +84,13 @@ export async function setActiveTenantId(tenantId: string) {
   })
 }
 
-export async function clearActiveTenantId() {
-  const cookieStore = await cookies()
-  cookieStore.delete(ACTIVE_TENANT_COOKIE)
-}
-
-export async function getActiveTenant(userId?: string): Promise<string | null> {
-  let tenantId = await getActiveTenantId()
-
-  if (!tenantId && userId) {
-    tenantId = await ensureActiveTenant(userId)
-  }
-
-  return tenantId
+/**
+ * The workspace this user is working in. The cookie is only a preference: it
+ * outlives sign-out, account switches and removal from a workspace, and anyone
+ * can edit it, so membership is checked on every call.
+ */
+export async function getActiveTenant(userId: string): Promise<string | null> {
+  return ensureActiveTenant(userId)
 }
 
 // Used before a tenant context exists. Scope every read to the authenticated
@@ -241,56 +235,10 @@ export async function getTenantBySlug(
   return rowToTenantDocument(rows[0])
 }
 
-export async function getActiveTenantBranding(): Promise<TenantBrandingDocument | null> {
-  const tenantId = await getActiveTenantId()
-  if (!tenantId) return null
-
-  const rows = await getMigrateDb()
-    .select()
-    .from(tenantBrandingTable)
-    .where(eq(tenantBrandingTable.tenantId, tenantId))
-    .limit(1)
-
-  if (rows.length === 0) return null
-  return rows[0] as unknown as TenantBrandingDocument
-}
-
-export async function getTenantContext(userId: string) {
-  const tenantId = await getActiveTenantId()
-  if (!tenantId) return null
-
-  const tenant = await getTenantById(tenantId)
-  if (!tenant) return null
-
-  const brandingRows = await getMigrateDb()
-    .select()
-    .from(tenantBrandingTable)
-    .where(eq(tenantBrandingTable.tenantId, tenantId))
-    .limit(1)
-  const branding =
-    brandingRows.length > 0
-      ? (brandingRows[0] as unknown as TenantBrandingDocument)
-      : null
-
-  const memberRows = await getMigrateDb()
-    .select({ role: tenantMembersTable.role })
-    .from(tenantMembersTable)
-    .where(
-      and(
-        eq(tenantMembersTable.tenantId, tenantId),
-        eq(tenantMembersTable.userId, userId)
-      )
-    )
-    .limit(1)
-  const role = memberRows[0]?.role ?? null
-
-  return { tenant, branding, role }
-}
-
 export async function ensureActiveTenant(
   userId: string
 ): Promise<string | null> {
-  const cookieTenantId = await getActiveTenantId()
+  const cookieTenantId = await readActiveTenantCookie()
 
   // If a cookie tenant exists, verify the user is still a member.
   if (cookieTenantId) {
