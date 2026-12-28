@@ -16,15 +16,15 @@
   "dependencies": {
     "@react-email/render": "^1.1.2",
     "@vibesboard/adapter-postgres": "workspace:*",
-    "better-auth": "1.7.16",
-    "drizzle-orm": "^0.45.2",
+    "better-auth": "1.7.31",
+    "drizzle-orm": "^0.45.4",
     "postgres": "^3.4.5",
-    "resend": "^6.18.1",
+    "resend": "^6.50.0",
     "server-only": "^0.0.1",
     "uuidv7": "^1.0.2"
   },
   "devDependencies": {
-    "@types/node": "^26.1.2",
+    "@types/node": "^26.6.12",
     "typescript": "^5.9.3"
   }
 }
