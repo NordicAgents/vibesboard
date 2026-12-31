@@ -16,8 +16,10 @@
   "dependencies": {
     "@react-email/render": "^1.1.2",
     "@vibesboard/adapter-postgres": "workspace:*",
+    "@vibesboard/policy": "workspace:*",
     "better-auth": "1.7.31",
     "drizzle-orm": "^0.45.4",
+    "nodemailer": "^11.4.1",
     "postgres": "^3.4.5",
     "resend": "^6.50.0",
     "server-only": "^0.0.1",
@@ -25,6 +27,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/nodemailer": "^8.0.2",
     "typescript": "^5.9.3"
   }
 }

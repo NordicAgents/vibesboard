@@ -187,6 +187,8 @@ jobs:
             NOTIFICATION_EMAIL_FROM=${{ vars.NOTIFICATION_EMAIL_FROM }}
             MONTHLY_MESSAGE_LIMIT=${{ vars.MONTHLY_MESSAGE_LIMIT }}
             VIBESBOARD_MULTI_TENANT=true
+            AUTH_MODE=otp
+            EMAIL_PROVIDER=resend
             ${{ vars.OPERATOR_HOSTED_NAME && format('OPERATOR_HOSTED_NAME={0}', vars.OPERATOR_HOSTED_NAME) || '' }}
             ${{ vars.OPERATOR_HOSTED_URL && format('OPERATOR_HOSTED_URL={0}', vars.OPERATOR_HOSTED_URL) || '' }}
             ${{ (github.ref_name == 'dev' || github.ref_name == 'main') && 'S3_ENDPOINT=https://storage.googleapis.com' || '' }}
@@ -207,8 +209,6 @@ jobs:
             GOOGLE_CALENDAR_CLIENT_ID=${{ github.ref_name == 'main' && 'google-calendar-client-id-prod:latest' || 'google-calendar-client-id-staging:latest' }}
             GOOGLE_CALENDAR_CLIENT_SECRET=${{ github.ref_name == 'main' && 'google-calendar-client-secret-prod:latest' || 'google-calendar-client-secret-staging:latest' }}
             GOOGLE_OAUTH_CLIENT_ID=${{ github.ref_name == 'main' && 'google-oauth-client-id-prod:latest' || 'google-oauth-client-id-staging:latest' }}
-            AUTH_GOOGLE_ID=${{ github.ref_name == 'main' && 'auth-google-id-prod:latest' || 'auth-google-id-staging:latest' }}
-            AUTH_GOOGLE_SECRET=${{ github.ref_name == 'main' && 'auth-google-secret-prod:latest' || 'auth-google-secret-staging:latest' }}
             ACCESS_GATE_SECRET=${{ github.ref_name == 'main' && 'access-gate-secret-prod:latest' || 'access-gate-secret-staging:latest' }}
             DATABASE_URL=${{ github.ref_name == 'main' && 'database-url-prod:latest' || (github.ref_name == 'dev' && 'database-url-staging:latest') || '' }}
             DATABASE_MIGRATE_URL=${{ github.ref_name == 'main' && 'database-migrate-url-prod:latest' || (github.ref_name == 'dev' && 'database-migrate-url-staging:latest') || '' }}

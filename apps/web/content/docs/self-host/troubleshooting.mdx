@@ -89,10 +89,10 @@ tool versions can rewrite lockfile metadata even when dependencies are unchanged
 
 ### Emails don't arrive locally
 
-**Cause:** `RESEND_API_KEY` is unset, which is expected in most local setups.
-
-**Fix:** check the server console — outgoing emails are logged there instead
-of being sent when the key is missing.
+Run `bun run db:up` and open [Mailpit](http://127.0.0.1:8025).
+Check `MAILPIT_PORT` if you changed its SMTP port. On a deployed server,
+check `AUTH_MODE`, `EMAIL_PROVIDER`, sender authorization and mail credentials.
+Production refuses the local inbox and console providers.
 
 ## Running the E2E suites
 

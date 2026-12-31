@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:e2e:local": "playwright test --config playwright.local.config.ts",
+    "test:e2e:otp": "playwright test --config playwright.otp.config.ts",
     "test:e2e:selfhost": "playwright test --config playwright.selfhost.config.ts",
     "test:e2e:local:smoke": "playwright test --config playwright.local.config.ts 00-smoke.spec.ts",
     "format:write": "prettier --write \"{app,lib,components,content}/**/*.{ts,tsx,mdx}\" --cache",

@@ -15,9 +15,8 @@ import { RESERVED_SLUGS } from '@vibesboard/adapter-postgres/reserved-slugs'
  */
 export async function onUserCreateAfter(
   user: { id: string; email: string; name?: string | null },
+  db = createMigrateClient()
 ): Promise<void> {
-  const db = createMigrateClient()
-
   const existing = await db
     .select({ tenantId: tenantMembers.tenantId })
     .from(tenantMembers)
@@ -26,11 +25,12 @@ export async function onUserCreateAfter(
   if (existing.length > 0) return
 
   // Slug from email local-part with collision suffix.
-  const base = user.email
-    .split('@')[0]
-    .toLowerCase()
-    .replace(/[^a-z0-9-]/g, '-')
-    .slice(0, 32) || 'workspace'
+  const base =
+    user.email
+      .split('@')[0]
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/g, '-')
+      .slice(0, 32) || 'workspace'
 
   let slug = base
   let suffix = 0
@@ -46,18 +46,18 @@ export async function onUserCreateAfter(
   }
 
   const tenantId = uuidv7()
-  await db.transaction(async (tx) => {
+  await db.transaction(async tx => {
     await tx.insert(tenants).values({
       id: tenantId,
       name: user.name ?? `${user.email.split('@')[0]}'s workspace`,
       slug,
       createdBy: user.id,
-      isPersonal: true,
+      isPersonal: true
     })
     await tx.insert(tenantMembers).values({
       tenantId,
       userId: user.id,
-      role: 'TENANT_ADMIN',
+      role: 'TENANT_ADMIN'
     })
   })
 }

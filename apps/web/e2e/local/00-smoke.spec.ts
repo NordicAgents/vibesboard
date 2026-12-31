@@ -22,7 +22,7 @@ import {
   BASE_URL,
   E2E_USER,
   MOCK_OPENAI_PORT,
-  SMOKE_TEST_SECRET,
+  SMOKE_TEST_SECRET
 } from '../constants.ts'
 
 // All smoke tests run unauthenticated
@@ -250,11 +250,9 @@ test('submitting sign-up reaches the verification-notice screen without signing 
   expect(res.status(), 'POST /api/auth/sign-up/email').toBe(200)
 
   // The needsVerify branch of components/login-form.tsx replaces the form with
-  // the confirmation copy, echoing the address that was submitted. This server
-  // has no email provider, so it must not claim that a link was sent.
-  await expect(
-    page.getByText('email is not set up on this server')
-  ).toBeVisible()
+  // the confirmation copy, echoing the address that was submitted. This suite uses
+  // the development verification provider.
+  await expect(page.getByText('We sent a verification link')).toBeVisible()
   await expect(page.getByText(E2E_USER.email)).toBeVisible()
   await expect(page.locator('input[name="password"]')).toHaveCount(0)
 

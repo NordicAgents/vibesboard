@@ -71,6 +71,12 @@ jobs:
         run: bunx playwright test --config playwright.local.config.ts 12-tenant-isolation.spec.ts
         working-directory: apps/web
 
+      - name: Test passwordless sign-in with a local inbox
+        run: |
+          docker compose -f docker-compose.dev.yml up -d --wait mailpit
+          cd apps/web
+          bun run test:e2e:otp
+
       - name: Run self-host mode E2E
         run: bun run test:e2e:selfhost
         working-directory: apps/web
