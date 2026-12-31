@@ -8,13 +8,7 @@ export function authSettings(env: Env = process.env): {
   provider: Provider
 } {
   const local = env.NODE_ENV === 'development' || env.NODE_ENV === 'test'
-  const mode =
-    env.AUTH_MODE ||
-    (env.NODE_ENV === 'development' || env.VIBESBOARD_MULTI_TENANT === 'true'
-      ? 'otp'
-      : 'password')
-  if (mode !== 'otp' && mode !== 'password')
-    throw new Error('Invalid AUTH_MODE')
+  const mode = resolveMode(env)
   const provider =
     env.EMAIL_PROVIDER || defaultProvider(env, local && mode === 'otp')
   switch (provider) {
@@ -58,4 +52,15 @@ function validateSmtp(env: Env) {
     port > 65535
   )
     throw new Error('Check SMTP_HOST, SMTP_PORT and SMTP credentials')
+}
+
+function resolveMode(env: Env): AuthMode {
+  const mode =
+    env.AUTH_MODE ||
+    (env.NODE_ENV === 'development' || env.VIBESBOARD_MULTI_TENANT === 'true'
+      ? 'otp'
+      : 'password')
+  if (mode !== 'otp' && mode !== 'password')
+    throw new Error('Invalid AUTH_MODE')
+  return mode
 }

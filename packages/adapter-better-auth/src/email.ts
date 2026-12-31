@@ -1,3 +1,4 @@
+import { encode } from 'html-entities'
 import { Resend } from 'resend'
 import { createTransport } from 'nodemailer'
 import { authSettings } from './mode.ts'
@@ -18,32 +19,11 @@ async function deliver(message: Message, label: string, devValue: string) {
     return
   }
   if (provider === 'smtp' || provider === 'mailpit') {
-    const local = provider === 'mailpit'
-    const port = Number(
-      local ? process.env.MAILPIT_PORT || 1025 : process.env.SMTP_PORT || 587
-    )
-    const transport = createTransport({
-      host: local ? '127.0.0.1' : process.env.SMTP_HOST,
-      port,
-      secure: !local && port === 465,
-      requireTLS: !local && port !== 465,
-      ignoreTLS: local,
-      connectionTimeout: 10000,
-      socketTimeout: 15000,
-      auth:
-        !local && process.env.SMTP_USER
-          ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD }
-          : undefined
-    })
+    const transport = smtpTransport(provider)
     await transport.sendMail(mail)
     return
   }
-  if (
-    provider === 'console' ||
-    (provider === 'none' &&
-      process.env.NODE_ENV !== 'production' &&
-      label !== 'Account deletion')
-  ) {
+  if (provider === 'console') {
     console.log(
       `[adapter-better-auth] ${label} (dev fallback) for ${message.to}: ${devValue}`
     )
@@ -74,7 +54,7 @@ function link(to: string, url: string, label: string, subject: string) {
       to,
       subject,
       text: subject + '\n' + url,
-      html: `<p><a href="${url.replaceAll('"', '&quot;')}">${subject}</a></p>`
+      html: `<p><a href="${encode(url)}">${subject}</a></p>`
     },
     label,
     url
@@ -116,4 +96,24 @@ export function sendDeletionCode(email: string, code: string) {
     'Account deletion',
     code
   )
+}
+
+function smtpTransport(provider: 'mailpit' | 'smtp') {
+  const local = provider === 'mailpit'
+  const port = Number(
+    local ? process.env.MAILPIT_PORT || 1025 : process.env.SMTP_PORT || 587
+  )
+  return createTransport({
+    host: local ? '127.0.0.1' : process.env.SMTP_HOST,
+    port,
+    secure: !local && port === 465,
+    requireTLS: !local && port !== 465,
+    ignoreTLS: local,
+    connectionTimeout: 10000,
+    socketTimeout: 15000,
+    auth:
+      !local && process.env.SMTP_USER
+        ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD }
+        : undefined
+  })
 }

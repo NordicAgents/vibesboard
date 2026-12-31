@@ -254,3 +254,16 @@ it('sends a branded code through Resend and rejects provider failures', async ()
     'delivery failed'
   )
 })
+
+it('escapes query delimiters and quotes in emailed links', async () => {
+  process.env.RESEND_API_KEY = 'test-key'
+  await sendVerifyEmail({
+    user: { email: 'user@example.org' },
+    url: 'https://app/verify?a=1&b="2"'
+  })
+  expect(sendMock.mock.calls[0]).toEqual([
+    expect.objectContaining({
+      html: expect.stringContaining('a=1&amp;b=&quot;2&quot;')
+    })
+  ])
+})
