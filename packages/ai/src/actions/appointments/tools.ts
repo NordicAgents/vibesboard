@@ -92,6 +92,7 @@ async function findOpenSlots(
   ctx: AppointmentsToolContext,
   date: string,
   durationMinutes: number,
+  excludeEventId?: string,
 ) {
   const accessToken = await getValidAccessToken(ctx.connection)
   const slots = await createProvider(ctx.connection, accessToken).checkAvailability({
@@ -100,7 +101,8 @@ async function findOpenSlots(
     timezone: ctx.config.timezone,
     availableHours: ctx.config.availableHours,
     availableDays: ctx.config.availableDays,
-    bufferMinutes: ctx.config.bufferMinutes
+    bufferMinutes: ctx.config.bufferMinutes,
+    excludeEventId
   })
   return slots.filter(slot => new Date(slot.start).getTime() > Date.now())
 }
@@ -114,12 +116,14 @@ async function rejectUnavailable(
   ctx: AppointmentsToolContext,
   startTime: string,
   durationMinutes: number,
+  excludeEventId?: string,
 ): Promise<string | null> {
   const start = new Date(startTime)
   const slots = await findOpenSlots(
     ctx,
     localDate(start, ctx.config.timezone),
     durationMinutes,
+    excludeEventId,
   )
   if (slots.some(slot => new Date(slot.start).getTime() === start.getTime())) {
     return null
@@ -374,7 +378,8 @@ function buildRescheduleAppointmentTool(ctx: AppointmentsToolContext): Registere
         const unavailable = await rejectUnavailable(
           ctx,
           newStartTime,
-          Math.round(durationMs / 60_000)
+          Math.round(durationMs / 60_000),
+          booking.externalEventId
         )
         if (unavailable) return unavailable
         const newEndTime = new Date(

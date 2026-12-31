@@ -207,6 +207,19 @@ describe('public chat conversation', () => {
     })
   })
 
+  it('returns both retry headers on a first-turn embedded model failure', async () => {
+    runAgentStream.mockRejectedValueOnce(new Error('provider down'))
+    const response = await chat({
+      embed: true,
+      messages: [{ id: 'a', role: 'user', content: 'hello' }]
+    })
+    expect(response.status).toBe(500)
+    expect(response.headers.get('x-conversation-id')).toBe(conversation.id)
+    expect(response.headers.get('x-visitor-token')).toMatch(
+      /^external-session\./
+    )
+  })
+
   it('continues from the saved chat and stores the message before the model runs', async () => {
     runAgentStream.mockRejectedValueOnce(new Error('provider down'))
     const response = await chat({

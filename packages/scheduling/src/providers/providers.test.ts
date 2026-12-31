@@ -59,6 +59,33 @@ describe('GoogleCalendarProvider.checkAvailability', () => {
     expect(spy).not.toHaveBeenCalled()
   })
 
+  it('skips the original event, but still blocks other events across pages', async () => {
+    const event = (id: string, start: string, end: string) => ({
+      id, start: { dateTime: '2030-01-02T' + start + ':00Z' },
+      end: { dateTime: '2030-01-02T' + end + ':00Z' }
+    })
+    const fetchEvents = vi.fn()
+      .mockResolvedValueOnce(Response.json({items: [
+        event('original', '09:00', '10:00'),
+        { ...event('free', '09:30', '10:00'), transparency: 'transparent' },
+        { ...event('gone', '09:30', '10:00'), status: 'cancelled' }
+      ], nextPageToken: 'next'}))
+      .mockResolvedValueOnce(Response.json({items: [event('other', '09:00', '09:30')]}))
+    globalThis.fetch = fetchEvents
+    const slots = await provider.checkAvailability(availabilityParams({
+      excludeEventId: 'original', durationMinutes: 30
+    }))
+    expect(slots[0].start).toBe('2030-01-02T09:30:00.000Z')
+    expect(fetchEvents.mock.calls[1][0]).toContain('pageToken=next')
+  })
+
+  it('preserves all-day conflicts when moving a booking', async () => {
+    globalThis.fetch = vi.fn(async () => Response.json({items: [{
+      id: 'holiday', start: { date: '2030-01-02' }, end: { date: '2030-01-03' }
+    }]}))
+    expect(await provider.checkAvailability(availabilityParams({excludeEventId: 'original'}))).toEqual([])
+  })
+
   it('queries freeBusy with auth and returns the open slots', async () => {
     const spy = vi.fn(
       async () =>

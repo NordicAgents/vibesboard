@@ -12,6 +12,19 @@ interface GoogleCalendarProviderConfig {
   calendarId: string
 }
 
+function eventInstant(
+  bound: { date?: string; dateTime?: string },
+  zone: string
+) {
+  const value =
+    bound.dateTime ??
+    (bound.date &&
+      bound.date + 'T00:00:00' + getTimezoneOffset(zone, bound.date))
+  if (!value || !Number.isFinite(Date.parse(value)))
+    throw new Error('Invalid calendar event time')
+  return value
+}
+
 export class GoogleCalendarProvider implements SchedulingProvider {
   private accessToken: string
   private calendarId: string
@@ -41,6 +54,52 @@ export class GoogleCalendarProvider implements SchedulingProvider {
     return res.json()
   }
 
+  private async busyIntervals(
+    range: { timeMin: string; timeMax: string; timeZone: string },
+    excludeEventId?: string
+  ): Promise<TimeSlot[]> {
+    if (!excludeEventId) {
+      const result = await this.request('/freeBusy', {
+        method: 'POST',
+        body: JSON.stringify({ ...range, items: [{ id: this.calendarId }] })
+      })
+      const calendar = result?.calendars?.[this.calendarId]
+      if (!Array.isArray(calendar?.busy) || calendar.errors?.length) {
+        throw new Error('Calendar availability could not be verified')
+      }
+      return calendar.busy
+    }
+
+    // Free/busy merges overlapping events. Subtracting the old time range
+    // would hide other conflicts, so inspect individual instances on moves.
+    const query = new URLSearchParams({
+      ...range,
+      singleEvents: 'true',
+      fields: 'nextPageToken,timeZone,items(id,status,transparency,start,end)'
+    })
+    const busy: TimeSlot[] = []
+    const path =
+      '/calendars/' + encodeURIComponent(this.calendarId) + '/events?'
+    for (;;) {
+      const page = await this.request(path + query)
+      for (const event of page.items ?? []) {
+        if (
+          event.id === excludeEventId ||
+          event.status === 'cancelled' ||
+          event.transparency === 'transparent'
+        )
+          continue
+        const timezone = page.timeZone ?? range.timeZone
+        busy.push({
+          start: eventInstant(event.start, timezone),
+          end: eventInstant(event.end, timezone)
+        })
+      }
+      if (!page.nextPageToken) return busy
+      query.set('pageToken', page.nextPageToken)
+    }
+  }
+
   async checkAvailability(params: {
     date: string
     durationMinutes: number
@@ -48,6 +107,7 @@ export class GoogleCalendarProvider implements SchedulingProvider {
     availableHours: { start: string; end: string }
     availableDays: number[]
     bufferMinutes: number
+    excludeEventId?: string
   }): Promise<TimeSlot[]> {
     const {
       date,
@@ -68,23 +128,13 @@ export class GoogleCalendarProvider implements SchedulingProvider {
     const dayStart = `${date}T${availableHours.start}:00`
     const dayEnd = `${date}T${availableHours.end}:00`
 
-    // Query free/busy
-    const freeBusyRes = await this.request('/freeBusy', {
-      method: 'POST',
-      body: JSON.stringify({
-        timeMin: new Date(
-          `${dayStart}${getTimezoneOffset(timezone, date)}`
-        ).toISOString(),
-        timeMax: new Date(
-          `${dayEnd}${getTimezoneOffset(timezone, date)}`
-        ).toISOString(),
-        timeZone: timezone,
-        items: [{ id: this.calendarId }]
-      })
-    })
-
-    const busySlots: Array<{ start: string; end: string }> =
-      freeBusyRes?.calendars?.[this.calendarId]?.busy ?? []
+    const offset = getTimezoneOffset(timezone, date)
+    const range = {
+      timeMin: new Date(dayStart + offset).toISOString(),
+      timeMax: new Date(dayEnd + offset).toISOString(),
+      timeZone: timezone
+    }
+    const busySlots = await this.busyIntervals(range, params.excludeEventId)
 
     // Generate available slots
     const slots: TimeSlot[] = []

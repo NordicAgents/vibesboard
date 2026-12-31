@@ -205,6 +205,10 @@ export function AgentChat({
       if (headerId) {
         setConversationId(headerId)
       }
+      const visitorToken = response.headers.get('x-visitor-token')
+      if (visitorToken) {
+        onVisitorToken?.(visitorToken)
+      }
       responseFailed.current = !response.ok
       if (!response.ok) {
         const status = response.status
@@ -229,10 +233,6 @@ export function AgentChat({
         return
       }
       setChatError(null)
-      const visitorToken = response.headers.get('x-visitor-token')
-      if (visitorToken) {
-        onVisitorToken?.(visitorToken)
-      }
       const modeHeader = response.headers.get(
         'x-agent-mode'
       ) as AgentMode | null
