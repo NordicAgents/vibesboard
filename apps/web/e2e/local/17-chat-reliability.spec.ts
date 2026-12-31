@@ -121,14 +121,20 @@ test('a provider failure is shown, and trying again continues the chat', async (
   browser
 }) => {
   const page = await (await browser.newContext()).newPage()
-  await page.goto(`/widget/${agentId}`)
+  await page.goto(`/widget/${agentId}?embed=true`)
   const question = `Are you open? E2E_FAIL_ONCE_${RUN}`
   await page.getByTestId('chat-input').fill(question)
   await page.getByRole('button', { name: 'Send message' }).click()
   await expect(
     page.getByText('The agent could not respond just now. Please try again.')
   ).toBeVisible()
+  // Simulate a third-party iframe where cookies do not survive the first turn.
+  await page.context().clearCookies()
+  const retry = page.waitForRequest(
+    r => r.url().endsWith('/chat') && r.method() === 'POST'
+  )
   await page.getByRole('button', { name: 'Try again' }).click()
+  expect((await retry).headers()['x-visitor-token']).toBeTruthy()
   await expect(page.getByText(REPLY).first()).toBeVisible()
   await expect(page.getByText(question)).toHaveCount(1)
   await page.context().close()

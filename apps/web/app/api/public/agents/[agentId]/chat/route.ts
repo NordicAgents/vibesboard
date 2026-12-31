@@ -97,7 +97,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ agentId: string }> }
 ) {
-  let openConversationId: string | undefined
+  let retryHeaders: Record<string, string> | undefined
   try {
     const { agentId } = await params
     const agent = await getAgentById(agentId)
@@ -212,7 +212,13 @@ export async function POST(
       startNew: true,
       initialMessages: incomingMessages.filter(m => !isAutomaticMessage(m))
     })
-    openConversationId = conversation.id
+    // Only issue a reusable identity after the conversation's caller check.
+    retryHeaders = {
+      'x-conversation-id': conversation.id,
+      ...(isEmbed
+        ? { [VISITOR_TOKEN_HEADER]: signVisitorToken(externalId) }
+        : {})
+    }
 
     const isFirstTurn = !payload.conversationId
     const history = isFirstTurn
@@ -568,10 +574,7 @@ export async function POST(
         'Cache-Control': 'no-cache, no-transform',
         'Content-Encoding': 'identity',
         'X-Accel-Buffering': 'no',
-        'x-conversation-id': conversation.id,
-        ...(isEmbed
-          ? { [VISITOR_TOKEN_HEADER]: signVisitorToken(externalId) }
-          : {}),
+        ...retryHeaders,
         'x-agent-mode': activeAgent.mode,
         'x-max-responses': String(activeAgent.maxResponses ?? ''),
         'x-max-agent-responses': String(activeAgent.maxAgentResponses ?? ''),
@@ -600,9 +603,7 @@ export async function POST(
       {
         status: 500,
         // Lets "Try again" continue this conversation instead of opening another.
-        headers: openConversationId
-          ? { 'x-conversation-id': openConversationId }
-          : undefined
+        headers: retryHeaders
       }
     )
   }

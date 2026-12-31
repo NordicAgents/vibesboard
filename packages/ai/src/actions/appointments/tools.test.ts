@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const checkAvailability = vi.fn()
+const updateEvent = vi.fn()
 const createEvent = vi.fn(async () => ({ eventId: 'e1' }))
 const findActiveBookingByAttendee = vi.fn(async (): Promise<unknown> => null)
 vi.mock('@vibesboard/scheduling/providers', () => ({
-  createProvider: () => ({ checkAvailability, createEvent })
+  createProvider: () => ({ checkAvailability, createEvent, updateEvent })
 }))
 vi.mock('@vibesboard/scheduling/connections', () => ({
   getCalendarConnection: async () => ({ id: 'c1', provider: 'google_calendar' }),
@@ -52,6 +53,24 @@ describe('appointment tools', () => {
     expect(createEvent).toHaveBeenCalledWith(
       expect.objectContaining({ startTime: slot.start, endTime: slot.end })
     )
+  })
+
+  it('only excludes the matched calendar event when shortening a booking', async () => {
+    const move = tools.find(t => t.function.name === 'reschedule_appointment')!
+    findActiveBookingByAttendee.mockResolvedValueOnce({
+      id: 'b1', externalEventId: 'original', startTime: slot.start,
+      endTime: '2099-07-01T13:00:00.000Z', attendeeName: 'Anna'
+    })
+    expect(await move.execute({
+      original_start_time: request.start_time,
+      new_start_time: request.start_time,
+      duration_minutes: 30,
+      attendee_email: request.attendee_email
+    }, {} as never)).toMatch(/rescheduled successfully/)
+    expect(checkAvailability).toHaveBeenCalledWith(
+      expect.objectContaining({ excludeEventId: 'original' })
+    )
+    expect(updateEvent).toHaveBeenCalledWith('original', expect.objectContaining({ endTime: slot.end }))
   })
 
   it('refuses a time that is no longer free, without touching the calendar', async () => {
