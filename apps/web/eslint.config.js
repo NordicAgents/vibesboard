@@ -1,6 +1,7 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { fixupConfigRules } from "@eslint/compat";
 import coreWebVitals from "eslint-config-next/core-web-vitals";
 import prettier from "eslint-config-prettier";
 import tailwind from "eslint-plugin-tailwindcss";
@@ -42,4 +43,6 @@ const config = [
   },
 ];
 
-export default config;
+// eslint-plugin-tailwindcss 3 and the plugins behind eslint-config-next still
+// call rule context methods that ESLint 10 removed.
+export default fixupConfigRules(config);
