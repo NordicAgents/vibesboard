@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { keepAlive } from '@/lib/webhooks/keep-alive'
 import { verifyWebhookSignature } from '@/lib/webhooks/verification'
 import {
   processInboundMessage,
@@ -69,7 +70,7 @@ export async function POST(request: NextRequest) {
           !event.message.is_echo &&
           !event.message.is_deleted
         ) {
-          await processInboundMessage(pageId, event)
+          await processInboundMessage(pageId, event, keepAlive)
         }
 
         // Handle delivery receipts

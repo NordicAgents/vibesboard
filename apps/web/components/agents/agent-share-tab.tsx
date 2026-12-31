@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/card'
 import { IconExternalLink, IconTrash } from '@/components/ui/icons'
 import { QrCode } from '@/components/qr-code'
+import { AgentChannelLinks } from '@/components/agents/agent-channel-links'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -63,6 +64,12 @@ export function AgentShareTab({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
+          {!agent.allowAnonymous && (
+            <p className="rounded-md bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
+              This agent is private: visitors need a password or invite code. To
+              let anyone chat, turn on “Allow anonymous chat” in Setup.
+            </p>
+          )}
           <div className="flex items-center gap-2 rounded-md border p-2 text-xs">
             <span className="truncate">{share.url}</span>
             <Button size="sm" variant="secondary" onClick={handleCopy}>
@@ -80,6 +87,8 @@ export function AgentShareTab({
           </div>
         </CardContent>
       </Card>
+
+      <AgentChannelLinks agentId={agent.id} tenantId={agent.tenantId ?? null} />
 
       {/* Danger Zone */}
       {canEdit && (

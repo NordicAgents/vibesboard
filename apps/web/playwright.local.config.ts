@@ -20,7 +20,7 @@ import {
   BASE_URL,
   MOCK_OPENAI_PORT as MOCK_PORT,
   SMOKE_TEST_SECRET,
-  STORAGE_STATE,
+  STORAGE_STATE
 } from './e2e/constants.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -71,7 +71,7 @@ function requireSecret(name: string): string {
   const value = process.env[name] ?? envLocal[name]
   if (!value) {
     throw new Error(
-      `[playwright.local] ${name} is not set. Export it, or add it to apps/web/.env.local, before running the local E2E suite.`,
+      `[playwright.local] ${name} is not set. Export it, or add it to apps/web/.env.local, before running the local E2E suite.`
     )
   }
   return value
@@ -96,6 +96,11 @@ const appEnv: Record<string, string> = {
   OPENAI_MODEL: 'gpt-4o',
   E2E_FORCE_PLATFORM_LLM: 'true',
   SMOKE_TEST_SECRET,
+  VIBESBOARD_MULTI_TENANT: 'true',
+  AUTH_MODE: 'password',
+  EMAIL_PROVIDER: 'console',
+  // Never send real mail from a test run, whatever .env.local holds.
+  RESEND_API_KEY: '',
   // S3 / MinIO
   S3_ENDPOINT,
   S3_REGION: 'us-east-1',
@@ -108,7 +113,7 @@ const appEnv: Record<string, string> = {
   BETTER_AUTH_URL: BASE_URL,
   ENCRYPTION_KEY,
   CRON_SECRET,
-  ACCESS_GATE_SECRET,
+  ACCESS_GATE_SECRET
 }
 
 export default defineConfig({
@@ -126,7 +131,7 @@ export default defineConfig({
   workers: 1,
   reporter: [
     ['list'],
-    ['html', { outputFolder: 'playwright-report-local', open: 'never' }],
+    ['html', { outputFolder: 'playwright-report-local', open: 'never' }]
   ],
   globalSetup: path.join(__dirname, 'e2e/local/global-setup.ts'),
   // The whole suite runs in ~10 minutes. 20 caps a wedged `next dev` — where
@@ -139,13 +144,16 @@ export default defineConfig({
     baseURL: BASE_URL,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    video: 'retain-on-failure',
+    video: 'retain-on-failure'
   },
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
-    },
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1280, height: 800 }
+      }
+    }
   ],
   webServer: [
     {
@@ -158,7 +166,7 @@ export default defineConfig({
       // different fixture reply or proxy to a real provider.
       reuseExistingServer: false,
       timeout: 15_000,
-      env: { MOCK_OPENAI_PORT: String(MOCK_PORT) },
+      env: { MOCK_OPENAI_PORT: String(MOCK_PORT) }
     },
     {
       command: 'bun run --filter @vibesboard/web dev',
@@ -169,7 +177,7 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 180_000,
       cwd: path.resolve(__dirname, '../../'),
-      env: appEnv,
-    },
-  ],
+      env: appEnv
+    }
+  ]
 })

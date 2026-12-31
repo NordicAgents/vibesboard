@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { requireTenantAdmin } from '@/lib/auth/route-handler'
+import { requireTenantManager } from '@/lib/auth/route-handler'
 import { uploadFile } from '@vibesboard/adapter-s3'
 
 export const runtime = 'nodejs'
@@ -23,7 +23,7 @@ type RouteParams = {
 export async function POST(req: Request, { params }: RouteParams) {
   const { id: tenantId } = await params
 
-  const auth = await requireTenantAdmin(tenantId)
+  const auth = await requireTenantManager(tenantId)
   if (!auth.ok) return auth.response
 
   const formData = await req.formData()

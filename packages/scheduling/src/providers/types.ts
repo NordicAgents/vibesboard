@@ -28,6 +28,7 @@ export interface SchedulingProvider {
     availableHours: { start: string; end: string }
     availableDays: number[]
     bufferMinutes: number
+    excludeEventId?: string
   }): Promise<TimeSlot[]>
 
   createEvent(params: CreateEventParams): Promise<CreateEventResult>

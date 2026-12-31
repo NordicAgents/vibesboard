@@ -10,6 +10,7 @@ import { PublicAgentExperience } from '@/components/agents/public-agent-experien
 import { getBaseBranding, resolveEffectiveBranding } from '@/lib/base-branding'
 import { hasValidAccessCookie } from '@/lib/access-gate'
 import { GatedAgentPage } from './gated-agent-page'
+import { isTenantSuspended } from '@vibesboard/adapter-postgres/tenant-status'
 
 export const runtime = 'nodejs'
 
@@ -22,7 +23,7 @@ export default async function PublicAgentPage({
 
   // 1. Resolve tenant slug → tenant
   const tenant = await getTenantBySlug(tenantSlug)
-  if (!tenant) notFound()
+  if (!tenant || (await isTenantSuspended(tenant.id))) notFound()
 
   // 2. Find agent by agentUrl within that tenant
   const agent = await getAgentBySlug(tenant.id, agentSlug)

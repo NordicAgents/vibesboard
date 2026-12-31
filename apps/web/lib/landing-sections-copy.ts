@@ -30,7 +30,7 @@ export const LANDING_WHY_ITEMS: LandingWhyItem[] = [
   {
     need: 'Answers that lead to outcomes',
     answer:
-      'RAG and long-term memory wired to Google Calendar, Google Sheets, webhooks and data actions.'
+      'RAG and long-term memory wired to Google Calendar, Airtable, webhooks and data actions.'
   },
   {
     need: 'One deployment for many teams or clients',
@@ -52,10 +52,10 @@ export const LANDING_WHY_ITEMS: LandingWhyItem[] = [
 /* ── [03] Channels ─────────────────────────────────────────── */
 
 export const LANDING_CHANNELS_HEADING =
-  'Your agent answers in the thread. Your team takes over in one tap.'
+  'Your agent answers. Your team can step in.'
 
 export const LANDING_CHANNELS_BODY =
-  'Web chat, WhatsApp and Instagram land in a single inbox with the conversation history the agent already has. Nothing about handing a conversation to a human is a workaround.'
+  'Put the agent on your website, or connect WhatsApp and Instagram, each with its own inbox. When someone wants a person, the agent takes a message and alerts you.'
 
 export const LANDING_CHANNELS_POINTS = [
   {
@@ -64,7 +64,7 @@ export const LANDING_CHANNELS_POINTS = [
   },
   {
     title: 'Pause the agent, mid-conversation',
-    body: 'One tap hands the thread to a human and holds the agent back until it is resumed.'
+    body: 'In the WhatsApp and Instagram inboxes, pause the agent while a person replies, then resume it.'
   },
   {
     title: 'Messaging rules handled',
@@ -106,12 +106,12 @@ export const LANDING_CAPABILITIES: LandingCapability[] = [
   {
     icon: 'channels',
     title: 'Channels & inbox',
-    body: 'An embeddable web agent, WhatsApp and Instagram, Chatwoot sync, and one inbox for all of it.'
+    body: 'An embeddable web agent, WhatsApp and Instagram inboxes, and Chatwoot sync.'
   },
   {
     icon: 'tools',
     title: 'Tools & actions',
-    body: 'Webhooks, Google Sheets and data actions — real calls, not canned answers.'
+    body: 'Webhooks, Airtable and data actions — real calls, not canned answers.'
   },
   {
     icon: 'scheduling',

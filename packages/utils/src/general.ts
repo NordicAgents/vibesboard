@@ -11,10 +11,19 @@ export const nanoid = customAlphabet(
   7
 ) // 7-character random string
 
+// Letters that Unicode does not split into a base letter plus an accent.
+const LATIN_LETTERS: Record<string, string> = { ø: 'o', æ: 'ae', ß: 'ss' }
+
+/** Turns "Café" into "cafe" so links keep every letter. Expects lowercase. */
+export function foldAccents(str: string) {
+  return str
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[øæß]/g, letter => LATIN_LETTERS[letter])
+}
+
 export function slugify(str: string) {
-  let slug = str
-    .toLowerCase()
-    .trim()
+  let slug = foldAccents(str.toLowerCase().trim())
     .replace(/[^\w\s-]/g, '')
     .replace(/[\s_-]+/g, '-')
 

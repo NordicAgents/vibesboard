@@ -20,6 +20,15 @@ import type { UsageLimitResult } from '@vibesboard/policy/usage'
  * Build a 429 JSON response for when usage limit is reached.
  */
 export function usageLimitResponse(result: UsageLimitResult) {
+  if (result.suspended) {
+    return NextResponse.json(
+      {
+        error: 'workspace_suspended',
+        message: 'This agent is not available right now.'
+      },
+      { status: 403 }
+    )
+  }
   return NextResponse.json(
     {
       error: 'usage_limit_reached',

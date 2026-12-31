@@ -20,6 +20,7 @@ import {
   generateConnectionId
 } from '@vibesboard/channel-chatwoot/connections'
 import { validateWebhookUrl } from '@vibesboard/data/validate-webhook-url'
+import { trackActivity } from '@/lib/activity'
 
 export const runtime = 'nodejs'
 
@@ -287,6 +288,13 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       auth.user.id,
       connectionId
     )
+
+    await trackActivity({
+      action: 'channel.connected',
+      userId: auth.user.id,
+      tenantId,
+      detail: 'chatwoot'
+    })
 
     const {
       encryptedApiToken,

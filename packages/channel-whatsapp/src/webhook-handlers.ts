@@ -10,6 +10,9 @@ import type {
 } from '@vibesboard/channel-whatsapp/types'
 import type { WhatsAppInboxAccountDocument } from '@vibesboard/contracts'
 
+/** Told about replies still being written, so the host can wait for them. */
+type KeepAlive = (work: Promise<unknown>) => void
+
 /**
  * Process inbound messages: find tenant by WABA ID, store messages.
  */
@@ -17,7 +20,8 @@ export async function processInboundMessages(
   wabaId: string,
   phoneNumberId: string,
   messages: MetaWebhookMessage[],
-  contacts?: MetaWebhookContact[]
+  contacts?: MetaWebhookContact[],
+  keepAlive?: KeepAlive
 ) {
   const result = await findAccountByWabaId(wabaId)
   if (!result) {
@@ -31,7 +35,8 @@ export async function processInboundMessages(
     wabaId,
     phoneNumberId,
     messages,
-    contacts
+    contacts,
+    keepAlive
   )
 }
 
@@ -44,7 +49,8 @@ export async function processInboundMessagesForAccount(
   wabaId: string,
   phoneNumberId: string,
   messages: MetaWebhookMessage[],
-  contacts?: MetaWebhookContact[]
+  contacts?: MetaWebhookContact[],
+  keepAlive?: KeepAlive
 ) {
   for (const message of messages) {
     try {
@@ -59,7 +65,7 @@ export async function processInboundMessagesForAccount(
         contact
       })
 
-      // Fire-and-forget: trigger agent if assigned
+      // Answer in the background if an agent is assigned
       const messageText =
         message.type === 'text'
           ? message.text?.body
@@ -67,7 +73,7 @@ export async function processInboundMessagesForAccount(
             message.video?.caption ||
             message.document?.caption
       if (messageText) {
-        triggerInboxAgent({
+        const reply = triggerInboxAgent({
           channel: 'whatsapp',
           tenantId,
           accountId: account.id,
@@ -80,6 +86,7 @@ export async function processInboundMessagesForAccount(
         }).catch(err => {
           console.error('[WhatsApp Inbox] Agent handler error:', err)
         })
+        keepAlive?.(reply)
       }
     } catch (err) {
       console.error(

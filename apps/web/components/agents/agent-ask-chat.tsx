@@ -1,6 +1,8 @@
 'use client'
 
 import * as React from 'react'
+import Link from 'next/link'
+import { AgentTestButton } from '@/components/agents/agent-test-button'
 import { type Message } from '@vibesboard/contracts'
 import { useCompletion } from '@ai-sdk/react'
 import { useSearchParams, useRouter } from 'next/navigation'
@@ -309,6 +311,13 @@ export function AgentAskChat({
                 <p className="hidden font-switzer text-lg text-gray-secondary sm:block">
                   Analyze visitor conversations
                 </p>
+              </div>
+
+              <div className="flex flex-wrap justify-center gap-2">
+                <AgentTestButton agentId={agent.id} />
+                <Button asChild variant="outline">
+                  <Link href={`/agents/${agent.id}?tab=share`}>Share it</Link>
+                </Button>
               </div>
 
               <div className="w-full">

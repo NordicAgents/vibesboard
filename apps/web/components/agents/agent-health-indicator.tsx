@@ -3,6 +3,7 @@
 import type { VibeAgent } from '@vibesboard/contracts'
 import type { AgentFormFields } from '@/lib/hooks/use-agent-form'
 import { Settings } from 'lucide-react'
+import { MIN_INSTRUCTIONS_LENGTH } from '@/lib/first-run'
 
 interface HealthCheck {
   label: string
@@ -25,8 +26,8 @@ function computeHealthChecks(
     },
     {
       label: 'Instructions written',
-      passed: fields.instructions.length > 50,
-      hint: 'Write at least 50 characters of instructions'
+      passed: fields.instructions.length >= MIN_INSTRUCTIONS_LENGTH,
+      hint: `Write at least ${MIN_INSTRUCTIONS_LENGTH} characters of instructions`
     },
     {
       label: 'First message customized',
@@ -43,7 +44,7 @@ function computeHealthChecks(
     },
     {
       label: 'Notifications configured',
-      passed: !!(agent.notificationConfig as any)?.enabled,
+      passed: agent.notificationConfig?.enabled ?? true,
       hint: 'Set up alerts in Advanced Settings'
     }
   ]

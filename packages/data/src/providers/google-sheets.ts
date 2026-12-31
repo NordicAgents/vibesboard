@@ -27,7 +27,7 @@ export class GoogleSheetsProvider implements DataProvider {
     const row = headers.map(h => data[h] ?? '')
 
     const range = encodeURIComponent(`${this.config.sheetName}!A:A`)
-    const url = `${SHEETS_API}/${this.config.spreadsheetId}/values/${range}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`
+    const url = `${SHEETS_API}/${this.config.spreadsheetId}/values/${range}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`
 
     const response = await this.fetch(url, {
       method: 'POST',
@@ -126,7 +126,7 @@ export class GoogleSheetsProvider implements DataProvider {
     const batchResponse = await this.fetch(batchUrl, {
       method: 'POST',
       body: JSON.stringify({
-        valueInputOption: 'USER_ENTERED',
+        valueInputOption: 'RAW',
         data: updateRequests
       })
     })

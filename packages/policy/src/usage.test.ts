@@ -42,6 +42,16 @@ afterEach(() => {
 })
 
 describe('usage metering (postgres)', () => {
+  it('refuses a suspended workspace', async () => {
+    await withTestDb(async ({ adminDb }) => {
+      const { tenantId } = await seedAgent(adminDb)
+      expect((await checkUsageLimit(tenantId, adminDb)).allowed).toBe(true)
+      await adminDb.update(tenants).set({ status: 'suspended' })
+      const result = await checkUsageLimit(tenantId, adminDb)
+      expect(result).toMatchObject({ allowed: false, suspended: true })
+    })
+  })
+
   it('records messages, tokens, sources, and agent totals', async () => {
     await withTestDb(async ({ adminDb }) => {
       const { tenantId, agentId } = await seedAgent(adminDb)

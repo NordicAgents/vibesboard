@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { keepAlive } from '@/lib/webhooks/keep-alive'
 import {
   findByoaAccountById,
   decryptToken
@@ -119,7 +120,8 @@ async function processEntries(entries: any[], account: any, tenantId: string) {
           wabaId,
           phoneNumberId,
           value.messages,
-          value.contacts
+          value.contacts,
+          keepAlive
         )
       }
 

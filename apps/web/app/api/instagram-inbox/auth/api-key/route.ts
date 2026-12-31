@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireWorkspace } from '@/lib/auth/workspace'
 import { isFeatureEnabled } from '@vibesboard/policy/features'
 import { connectApiKeyAccount } from '@vibesboard/channel-instagram/accounts'
+import { trackActivity } from '@/lib/activity'
 
 export const runtime = 'nodejs'
 
@@ -60,6 +61,13 @@ export async function POST(request: NextRequest) {
       accessToken: accessToken.trim(),
       pageId: pageId.trim(),
       userId: authResult.user.id
+    })
+
+    await trackActivity({
+      action: 'channel.connected',
+      userId: authResult.user.id,
+      tenantId,
+      detail: 'instagram'
     })
 
     const { accessToken: _token, ...safeAccount } = account

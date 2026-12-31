@@ -10,10 +10,17 @@ import type {
 } from '@vibesboard/channel-instagram/types'
 import type { InstagramInboxAccountDocument } from '@vibesboard/contracts'
 
+/** Told about replies still being written, so the host can wait for them. */
+type KeepAlive = (work: Promise<unknown>) => void
+
 /**
  * Process a single inbound message event (looks up account by pageId).
  */
-export async function processInboundMessage(pageId: string, event: any) {
+export async function processInboundMessage(
+  pageId: string,
+  event: any,
+  keepAlive?: KeepAlive
+) {
   const result = await findAccountByPageId(pageId)
   if (!result) {
     console.warn(`[Instagram Inbox] No active account found for Page ${pageId}`)
@@ -24,7 +31,8 @@ export async function processInboundMessage(pageId: string, event: any) {
     result.account,
     result.tenantId,
     pageId,
-    event
+    event,
+    keepAlive
   )
 }
 
@@ -35,7 +43,8 @@ export async function processInboundMessageForAccount(
   account: InstagramInboxAccountDocument,
   tenantId: string,
   pageId: string,
-  event: any
+  event: any,
+  keepAlive?: KeepAlive
 ) {
   const senderIgsid = event.sender?.id
 
@@ -62,10 +71,10 @@ export async function processInboundMessageForAccount(
       sender
     })
 
-    // Fire-and-forget: trigger agent if assigned
+    // Answer in the background if an agent is assigned
     const messageText = message.text || ''
     if (messageText) {
-      triggerInboxAgent({
+      const reply = triggerInboxAgent({
         channel: 'instagram',
         tenantId,
         accountId: account.id,
@@ -77,6 +86,7 @@ export async function processInboundMessageForAccount(
       }).catch(err => {
         console.error('[Instagram Inbox] Agent handler error:', err)
       })
+      keepAlive?.(reply)
     }
   } catch (err) {
     console.error(

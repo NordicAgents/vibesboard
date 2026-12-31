@@ -116,12 +116,9 @@ export async function POST(
   const accessPasswordHash = await getAgentAccessPasswordHash(agentId)
 
   // Try password first
-  if (
-    accessPasswordHash &&
-    (await verifyPassword(value, accessPasswordHash))
-  ) {
-    await setAccessCookie(agentId, { crossOrigin: isEmbed })
-    return NextResponse.json({ ok: true })
+  if (accessPasswordHash && (await verifyPassword(value, accessPasswordHash))) {
+    const token = await setAccessCookie(agentId, { crossOrigin: isEmbed })
+    return NextResponse.json({ ok: true, ...(isEmbed ? { token } : {}) })
   }
 
   // Then try invite code (externalId already resolved above for rate limiting)
@@ -133,8 +130,8 @@ export async function POST(
   )
 
   if (result.ok) {
-    await setAccessCookie(agentId, { crossOrigin: isEmbed })
-    return NextResponse.json({ ok: true })
+    const token = await setAccessCookie(agentId, { crossOrigin: isEmbed })
+    return NextResponse.json({ ok: true, ...(isEmbed ? { token } : {}) })
   }
 
   // Both failed — return appropriate error

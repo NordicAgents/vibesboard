@@ -2,6 +2,7 @@ import { uuidv7 } from 'uuidv7'
 import { eq } from 'drizzle-orm'
 import { createMigrateClient } from '@vibesboard/adapter-postgres/client'
 import { tenants, tenantMembers } from '@vibesboard/adapter-postgres/schema'
+import { RESERVED_SLUGS } from '@vibesboard/adapter-postgres/reserved-slugs'
 
 /**
  * After-create hook. Better Auth has just inserted a new `users` row.
@@ -14,9 +15,8 @@ import { tenants, tenantMembers } from '@vibesboard/adapter-postgres/schema'
  */
 export async function onUserCreateAfter(
   user: { id: string; email: string; name?: string | null },
+  db = createMigrateClient()
 ): Promise<void> {
-  const db = createMigrateClient()
-
   const existing = await db
     .select({ tenantId: tenantMembers.tenantId })
     .from(tenantMembers)
@@ -25,11 +25,12 @@ export async function onUserCreateAfter(
   if (existing.length > 0) return
 
   // Slug from email local-part with collision suffix.
-  const base = user.email
-    .split('@')[0]
-    .toLowerCase()
-    .replace(/[^a-z0-9-]/g, '-')
-    .slice(0, 32) || 'workspace'
+  const base =
+    user.email
+      .split('@')[0]
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/g, '-')
+      .slice(0, 32) || 'workspace'
 
   let slug = base
   let suffix = 0
@@ -39,24 +40,24 @@ export async function onUserCreateAfter(
       .from(tenants)
       .where(eq(tenants.slug, slug))
       .limit(1)
-    if (collision.length === 0) break
+    if (collision.length === 0 && !RESERVED_SLUGS.has(slug)) break
     suffix++
     slug = `${base}-${suffix}`
   }
 
   const tenantId = uuidv7()
-  await db.transaction(async (tx) => {
+  await db.transaction(async tx => {
     await tx.insert(tenants).values({
       id: tenantId,
       name: user.name ?? `${user.email.split('@')[0]}'s workspace`,
       slug,
       createdBy: user.id,
-      isPersonal: true,
+      isPersonal: true
     })
     await tx.insert(tenantMembers).values({
       tenantId,
       userId: user.id,
-      role: 'TENANT_ADMIN',
+      role: 'TENANT_ADMIN'
     })
   })
 }

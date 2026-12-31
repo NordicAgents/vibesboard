@@ -1,4 +1,4 @@
-import { and, eq, desc, sql } from 'drizzle-orm'
+import { and, eq, gt, desc, sql } from 'drizzle-orm'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import * as schema from '@vibesboard/adapter-postgres/schema'
 import { tenantMembers, invitations, tenants, users } from '@vibesboard/adapter-postgres/schema'
@@ -115,7 +115,14 @@ export async function createInvitation(
   const pending = await db
     .select({ id: invitations.id })
     .from(invitations)
-    .where(and(eq(invitations.tenantId, input.tenantId), eq(invitations.email, email), eq(invitations.status, 'pending')))
+    .where(
+      and(
+        eq(invitations.tenantId, input.tenantId),
+        eq(invitations.email, email),
+        eq(invitations.status, 'pending'),
+        gt(invitations.expiresAt, new Date()),
+      ),
+    )
     .limit(1)
   if (pending.length > 0) return { ok: false, code: 'PENDING_EXISTS' }
 

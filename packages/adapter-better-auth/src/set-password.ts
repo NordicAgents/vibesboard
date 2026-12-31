@@ -75,42 +75,45 @@ async function main() {
 
     const hash = await hashPassword(password)
 
-    const [existing] = await db
-      .select({ id: schema.accounts.id })
-      .from(schema.accounts)
-      .where(
-        and(
-          eq(schema.accounts.userId, user.id),
-          eq(schema.accounts.providerId, CREDENTIAL_PROVIDER)
+    await db.transaction(async db => {
+      const [existing] = await db
+        .select({ id: schema.accounts.id })
+        .from(schema.accounts)
+        .where(
+          and(
+            eq(schema.accounts.userId, user.id),
+            eq(schema.accounts.providerId, CREDENTIAL_PROVIDER)
+          )
         )
-      )
-      .limit(1)
+        .limit(1)
 
-    if (existing) {
+      if (existing) {
+        await db
+          .update(schema.accounts)
+          .set({ password: hash, updatedAt: new Date() })
+          .where(eq(schema.accounts.id, existing.id))
+      } else {
+        await db.insert(schema.accounts).values({
+          id: uuidv7(),
+          userId: user.id,
+          providerId: CREDENTIAL_PROVIDER,
+          accountId: user.id,
+          password: hash
+        })
+      }
+
+      // A password set out of band is only useful if the account can sign in,
+      // and email/password sign-in requires a verified address.
       await db
-        .update(schema.accounts)
-        .set({ password: hash, updatedAt: new Date() })
-        .where(eq(schema.accounts.id, existing.id))
-    } else {
-      await db.insert(schema.accounts).values({
-        id: uuidv7(),
-        userId: user.id,
-        providerId: CREDENTIAL_PROVIDER,
-        accountId: user.id,
-        password: hash
-      })
-    }
+        .update(schema.users)
+        .set({ emailVerified: true, updatedAt: new Date() })
+        .where(eq(schema.users.id, user.id))
 
-    // A password set out of band is only useful if the account can sign in,
-    // and email/password sign-in requires a verified address.
-    await db
-      .update(schema.users)
-      .set({ emailVerified: true, updatedAt: new Date() })
-      .where(eq(schema.users.id, user.id))
-
-    console.log(
-      `[set-password] Password ${existing ? 'updated' : 'created'} for ${user.email}.`
-    )
+      await db
+        .delete(schema.sessions)
+        .where(eq(schema.sessions.userId, user.id))
+    })
+    console.log('[set-password] Password saved and active sessions revoked.')
   } finally {
     await client.end({ timeout: 1 })
   }

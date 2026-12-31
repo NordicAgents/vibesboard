@@ -1,3 +1,4 @@
+import { updateConversationAgentSettings } from '@vibesboard/channel-instagram/conversations'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenantMember } from '@/lib/auth/route-handler'
 import { isFeatureEnabled } from '@vibesboard/policy/features'
@@ -98,6 +99,12 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       text: text.trim(),
       userId: authResult.user.id
     })
+
+    // A person has stepped in, so the agent stays quiet until it is resumed.
+    // The reply is already sent; a failure here must not report it as unsent.
+    await updateConversationAgentSettings(tenantId, accountId, contactId, {
+      agentPaused: true
+    }).catch(err => console.error('[inbox] Could not pause the agent:', err))
 
     return NextResponse.json(message, { status: 201 })
   } catch (error: any) {

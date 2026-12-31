@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { isMultiTenant } from '@/lib/platform-mode'
 
 import { getAgents, getAgentConversations } from '@/app/actions'
 import { SidebarAgentGroup } from '@/components/sidebar-agent-group'
@@ -54,6 +55,7 @@ export async function SidebarList({ userId }: SidebarListProps) {
           tenants={tenants}
           currentTenantId={currentTenantId}
           className="w-full"
+          allowCreate={isMultiTenant()}
         />
       </div>
       <div className="px-3">

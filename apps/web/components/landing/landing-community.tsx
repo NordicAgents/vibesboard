@@ -22,7 +22,7 @@ export function LandingCommunity() {
         <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
           <FadeIn>
             <h2 className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
-              [09] Community
+              Community
             </h2>
             <p className="mt-4 font-switzer text-3xl leading-tight text-foreground sm:text-4xl lg:text-5xl">
               {LANDING_COMMUNITY_HEADING}

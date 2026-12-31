@@ -1,5 +1,8 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { auth } from '@/auth'
+import { isMultiTenant } from '@/lib/platform-mode'
+import { isSuperAdmin } from '@vibesboard/policy/permissions'
 
 import { PageHeader } from '@/components/ui/page-header'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -16,6 +19,16 @@ export default async function AdminAgentPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
+
+  // Checked here as well as in the layout: a layout is not an access check.
+  const session = await auth()
+  if (
+    !isMultiTenant() ||
+    !session?.user ||
+    !(await isSuperAdmin(session.user.id))
+  ) {
+    notFound()
+  }
 
   const agent = await getAgentById(id)
 

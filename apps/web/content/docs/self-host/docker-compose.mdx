@@ -17,16 +17,43 @@ If you just want the app running, see the
 
 ## Services
 
-`docker-compose.dev.yml` defines four services:
+`docker-compose.dev.yml` defines five services:
 
 | Service      | Image                    | Purpose                                                                                        |
 | ------------ | ------------------------ | ---------------------------------------------------------------------------------------------- |
+| `mailpit` | `axllent/mailpit` | Captures local sign-in emails on loopback ports 1025 and 8025 |
 | `postgres`   | `pgvector/pgvector:pg16` | PostgreSQL 16 with the `pgvector` extension pre-installed, for embedding storage and retrieval |
 | `adminer`    | `adminer:4`              | Web-based database browser                                                                     |
 | `minio`      | `minio/minio:latest`     | S3-compatible object storage for uploads and knowledge-base files                              |
 | `minio-init` | `minio/mc:latest`        | Runs once against a healthy `minio`, then exits                                                |
 
 All images are pinned by digest in the compose file, not by floating tag.
+
+### Local email
+
+Start the stack with `bun run db:up`. With `bun run dev`, enter an email on
+the sign-in page and copy the code from [Mailpit](http://127.0.0.1:8025).
+Use test addresses. Anyone with access to the inbox can read the codes.
+Keep the inbox private. For a terminal-only local setup, explicitly select
+`EMAIL_PROVIDER=console` in `apps/web/.env.local`.
+
+### Accounts without email
+
+Set `AUTH_MODE=password` and `EMAIL_PROVIDER=none` for both the app and the CLI.
+Run the migrations first. Confirm the user's identity and email out of band.
+From a trusted Bash shell with `DATABASE_MIGRATE_URL` configured, run the following.
+
+```bash
+read -rs -p "New password: " PASSWORD
+PASSWORD="$PASSWORD" bun run db:create-user owner@example.org
+unset PASSWORD
+```
+
+This creates a personal workspace and its first administrator. Public registration
+is closed. Provision teammates the same way, then share their workspace
+invitation links privately. To recover an account, substitute `db:set-password`
+for `db:create-user`. Recovery revokes active sessions. A password set on the
+server only works in password mode.
 
 ### postgres
 
@@ -96,6 +123,10 @@ immediately after either command on a slow machine, rerun `bun run db:migrate`
 once Postgres reports healthy.
 
 ## Granting the first super admin
+
+Self-hosted installs run as a simple app: one workspace per account, no platform
+administration. You only need this section if you run a shared platform for many
+organisations, which you turn on with `VIBESBOARD_MULTI_TENANT=true`.
 
 Nothing in the product sets `users.is_super_admin`, so the admin panel is
 unreachable on a fresh deployment until you grant it out of band. Sign up

@@ -8,7 +8,7 @@ interface AccessGateFormProps {
   agentName: string
   logoUrl?: string | null
   embed?: boolean
-  onVerified: () => void
+  onVerified: (accessToken?: string) => void
 }
 
 export function AccessGateForm({
@@ -45,7 +45,8 @@ export function AccessGateForm({
         body: JSON.stringify({ value: val })
       })
       if (res.ok) {
-        onVerified()
+        const granted = await res.json().catch(() => null)
+        onVerified(granted?.token)
         return
       }
       const data = await res.json()
@@ -104,6 +105,20 @@ export function AccessGateForm({
             {loading ? 'Verifying...' : 'Continue'}
           </button>
         </form>
+
+        {embed && (
+          <button
+            type="button"
+            onClick={
+              () =>
+                // The parent site is unknown; embed.js checks the origin.
+                window.parent.postMessage({ type: 'vibeagent:close' }, '*') // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration
+            }
+            className="mt-3 text-sm text-[#445e5f] underline-offset-2 hover:underline dark:text-[#c9cbbe]"
+          >
+            Close
+          </button>
+        )}
 
         {error && (
           <p className="mt-3 text-sm text-red-600 dark:text-red-400">{error}</p>

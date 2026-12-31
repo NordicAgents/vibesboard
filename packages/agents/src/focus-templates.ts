@@ -27,7 +27,7 @@ export const AGENT_TEMPLATES: AgentTemplate[] = [
     icon: 'Headphones',
     defaults: {
       instructions:
-        "You are a helpful customer support agent for [Company Name]. Answer questions about our products, services, pricing, and policies. Be friendly and professional. If you don't know the answer, say so and offer to connect them with a human.",
+        "You are a helpful customer support agent for [Company Name]. Answer questions about our products, services, pricing, and policies. Be friendly and professional. If you don't know the answer, say so and offer to pass their question and contact details on to the team.",
       greetingText: 'Hi there! How can I help you today?',
       mode: 'provider',
       quickSuggestionsMode: 'smart'
@@ -68,14 +68,14 @@ export const AGENT_TEMPLATES: AgentTemplate[] = [
   },
   {
     id: 'appointment-booking',
-    name: 'Appointment Booking',
+    name: 'Appointment Requests',
     description: 'Collect details needed to schedule a meeting',
     icon: 'CalendarDays',
     defaults: {
       instructions:
-        'You help visitors book appointments. Collect their name, email, preferred date/time, and the reason for the meeting. Be warm and efficient. Confirm the details before completing.',
+        'You take appointment requests. Collect the name, email, preferred date and time, and the reason for the meeting. Repeat the details back before completing. Say that the team will confirm the appointment; it is not booked yet.',
       greetingText:
-        "Hi! I can help you schedule an appointment. Let's get started.",
+        'Hi! I can take your appointment request. What is your name?',
       mode: 'collector',
       quickSuggestionsMode: 'always',
       collectionFields: [
@@ -94,6 +94,55 @@ export const AGENT_TEMPLATES: AgentTemplate[] = [
           required: false,
           order: 3
         }
+      ]
+    }
+  },
+  {
+    id: 'cafe-restaurant',
+    name: 'Café or Restaurant',
+    description: 'Opening hours, menu and table requests',
+    icon: 'HelpCircle',
+    defaults: {
+      instructions:
+        'You help guests of our café or restaurant. Answer questions about opening hours, location, the menu and allergens, using only what you have been told. If you are not sure, especially about allergens, say so and ask the guest to check with the staff.',
+      greetingText: 'Hi! Ask me about our menu or opening hours.',
+      mode: 'provider',
+      quickSuggestionsMode: 'smart'
+    }
+  },
+  {
+    id: 'salon-clinic',
+    name: 'Salon or Clinic',
+    description: 'Take appointment requests',
+    icon: 'CalendarDays',
+    defaults: {
+      instructions:
+        'You take appointment requests for our salon or clinic. Ask for the name, phone number, service wanted and preferred time, one question at a time. Say that the team will confirm the appointment. Do not give medical advice.',
+      greetingText: 'Hi! Would you like to request an appointment?',
+      mode: 'collector',
+      quickSuggestionsMode: 'smart',
+      collectionFields: [
+        { label: 'Name', type: 'text', required: true, order: 0 },
+        { label: 'Phone', type: 'phone', required: true, order: 1 },
+        { label: 'Service', type: 'text', required: true, order: 2 },
+        { label: 'Preferred time', type: 'text', required: true, order: 3 }
+      ]
+    }
+  },
+  {
+    id: 'feedback',
+    name: 'Customer Feedback',
+    description: 'Ask visitors how their experience was',
+    icon: 'UserPlus',
+    defaults: {
+      instructions:
+        'You collect feedback from our customers. Ask how their experience was and what we could improve. Be warm, brief and never argue with the feedback.',
+      greetingText: 'Hi! How was your experience with us?',
+      mode: 'collector',
+      quickSuggestionsMode: 'smart',
+      collectionFields: [
+        { label: 'Feedback', type: 'long_text', required: true, order: 0 },
+        { label: 'Email', type: 'email', required: false, order: 1 }
       ]
     }
   }

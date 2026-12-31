@@ -26,7 +26,7 @@ export default function PrivacyPolicyPage() {
         </h1>
         <div className="prose prose-lg max-w-none dark:prose-invert">
           <p className="mb-8 text-xl text-gray-secondary">
-            Last updated: 12 August 2026
+            Last updated: 27 December 2026
           </p>
 
           <h2>1. Who is responsible</h2>
@@ -86,6 +86,13 @@ export default function PrivacyPolicyPage() {
               error information, token counts, and security events. Anonymous
               rate-limit identifiers are HMACed before storage.
             </li>
+            <li>
+              On the hosted service, a record of what signed-in account holders
+              do: actions such as signing in, creating an agent or connecting a
+              channel, and which screens are opened, with the time. It does not
+              include what you type or your conversations. We use it to improve
+              the product and to support you.
+            </li>
           </ul>
 
           <h2>3. Why we use data</h2>
@@ -130,7 +137,9 @@ export default function PrivacyPolicyPage() {
             connected third party is governed by that party&apos;s settings and
             policies. The deployment operator documents its applicable retention
             periods and handles requests to access, export, correct, or delete
-            personal data through the contact below.
+            personal data through the contact below. The activity record
+            described above is deleted after 180 days unless the operator sets a
+            different period, and with your account if that is deleted sooner.
           </p>
 
           <h2>7. Security</h2>

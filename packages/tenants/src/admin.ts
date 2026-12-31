@@ -135,7 +135,22 @@ export async function deleteTenant(db: Db, id: string): Promise<boolean> {
   return deleted.length > 0
 }
 
-export type MemberMutationResult = { ok: true } | { ok: false; code: 'NOT_MEMBER' }
+export type MemberMutationResult =
+  | { ok: true }
+  | { ok: false; code: 'NOT_MEMBER' | 'LAST_ADMIN' }
+
+/**
+ * Whether changing this member would leave the workspace with nobody who can
+ * manage it. Locks the admin rows so two changes cannot race past the check.
+ */
+async function isLastAdmin(tx: Db, tenantId: string, userId: string): Promise<boolean> {
+  const admins = await tx
+    .select({ userId: tenantMembers.userId })
+    .from(tenantMembers)
+    .where(and(eq(tenantMembers.tenantId, tenantId), eq(tenantMembers.role, 'TENANT_ADMIN')))
+    .for('update')
+  return admins.length === 1 && admins[0].userId === userId
+}
 
 export async function setMemberRole(
   db: Db,
@@ -143,12 +158,17 @@ export async function setMemberRole(
   userId: string,
   role: 'TENANT_ADMIN' | 'MEMBER',
 ): Promise<MemberMutationResult> {
-  const updated = await db
-    .update(tenantMembers)
-    .set({ role })
-    .where(and(eq(tenantMembers.tenantId, tenantId), eq(tenantMembers.userId, userId)))
-    .returning({ userId: tenantMembers.userId })
-  return updated.length > 0 ? { ok: true } : { ok: false, code: 'NOT_MEMBER' }
+  return db.transaction(async (tx) => {
+    if (role !== 'TENANT_ADMIN' && (await isLastAdmin(tx as unknown as Db, tenantId, userId))) {
+      return { ok: false, code: 'LAST_ADMIN' }
+    }
+    const updated = await tx
+      .update(tenantMembers)
+      .set({ role })
+      .where(and(eq(tenantMembers.tenantId, tenantId), eq(tenantMembers.userId, userId)))
+      .returning({ userId: tenantMembers.userId })
+    return updated.length > 0 ? { ok: true } : { ok: false, code: 'NOT_MEMBER' }
+  })
 }
 
 export async function removeMember(
@@ -156,11 +176,16 @@ export async function removeMember(
   tenantId: string,
   userId: string,
 ): Promise<MemberMutationResult> {
-  const deleted = await db
-    .delete(tenantMembers)
-    .where(and(eq(tenantMembers.tenantId, tenantId), eq(tenantMembers.userId, userId)))
-    .returning({ userId: tenantMembers.userId })
-  return deleted.length > 0 ? { ok: true } : { ok: false, code: 'NOT_MEMBER' }
+  return db.transaction(async (tx) => {
+    if (await isLastAdmin(tx as unknown as Db, tenantId, userId)) {
+      return { ok: false, code: 'LAST_ADMIN' }
+    }
+    const deleted = await tx
+      .delete(tenantMembers)
+      .where(and(eq(tenantMembers.tenantId, tenantId), eq(tenantMembers.userId, userId)))
+      .returning({ userId: tenantMembers.userId })
+    return deleted.length > 0 ? { ok: true } : { ok: false, code: 'NOT_MEMBER' }
+  })
 }
 
 export interface TenantMemberListItem {

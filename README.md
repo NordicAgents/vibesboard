@@ -99,7 +99,7 @@ Tenant isolation combines application-level ownership/membership checks with Pos
 - Separate normal application access from privileged migration and admin access.
 - Encrypt model-provider, OAuth, and messaging credentials at rest.
 - Manage memberships, permissions, feature flags, usage tracking, and optional soft caps.
-- Authenticate with Google OAuth, verified email and password, or magic links.
+- Sign in with an emailed code. Local development uses [Mailpit](http://localhost:8025) after `bun run db:up`. Self-hosters can use [passwords without an email provider](apps/web/content/docs/self-host/docker-compose.mdx).
 
 ### Bring your own model
 

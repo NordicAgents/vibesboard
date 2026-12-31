@@ -14,6 +14,8 @@ import { QrCode } from '@/components/qr-code'
 import { IconExternalLink } from '@/components/ui/icons'
 import { AgentHealthIndicator } from '@/components/agents/agent-health-indicator'
 import { AgentTemplateCards } from '@/components/agents/agent-template-cards'
+import { AgentTestButton } from '@/components/agents/agent-test-button'
+import { AgentChannelLinks } from '@/components/agents/agent-channel-links'
 import { getTemplateDefaults } from '@vibesboard/agents/focus-templates'
 import {
   Tooltip,
@@ -67,6 +69,8 @@ export function FocusForm({
   return (
     <TooltipProvider delayDuration={300}>
       <div className="space-y-5">
+        <AgentTestButton agentId={agent.id} className="w-full rounded-full" />
+
         {/* Health Indicator */}
         <AgentHealthIndicator
           agent={agent}
@@ -207,6 +211,11 @@ export function FocusForm({
             </CardContent>
           </Card>
         )}
+
+        <AgentChannelLinks
+          agentId={agent.id}
+          tenantId={agent.tenantId ?? null}
+        />
 
         {/* Actions */}
         <div className="flex items-center gap-3">

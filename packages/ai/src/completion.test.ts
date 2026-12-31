@@ -48,3 +48,21 @@ describe('stripCompletionMarkers', () => {
     )
   })
 })
+
+describe('quick suggestions', () => {
+  const marker = '<!--SUGGESTIONS:{"suggestions":["Prices","Hours","Address"]}-->'
+  const run = (options?: { keepSuggestions?: boolean }) =>
+    readStream(
+      new Response(`Hi!\n${marker}`).body!.pipeThrough(
+        createCompletionTransformStream(null, 0, undefined, options)
+      )
+    )
+
+  it('reach a client that shows them as buttons', async () => {
+    expect(await run({ keepSuggestions: true })).toContain(marker)
+  })
+
+  it('stay out of every other channel', async () => {
+    expect(await run()).not.toContain('SUGGESTIONS')
+  })
+})

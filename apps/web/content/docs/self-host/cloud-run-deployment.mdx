@@ -126,6 +126,10 @@ service names, database connection strings, and app URLs — stay in Actions
 
 ## Secrets
 
+Cloud Run sets `AUTH_MODE=otp` and `EMAIL_PROVIDER=resend`. Set the
+`NOTIFICATION_EMAIL_FROM` GitHub variable to a sender on a verified domain.
+Test code delivery before opening the deployment to users.
+
 Runtime credentials are environment-scoped in Google Secret Manager, named
 with a `-staging` or `-prod` suffix, and referenced in the workflow as
 `{name}-{staging|prod}:latest`. Provision them from a local env file with:
@@ -144,7 +148,7 @@ secret the workflow deploys with:
 | `openai-api-key`, `encryption-key`, `rate-limit-salt`, `cron-secret`, `access-gate-secret`, `better-auth-secret`               | Platform AI, crypto, and auth secrets    |
 | `database-url`, `database-migrate-url`, `s3-access-key-id`, `s3-secret-access-key`                                             | Data and storage connections             |
 | `whatsapp-inbox-verify-token`, `instagram-inbox-verify-token`, `meta-app-secret`, `resend-api-key`                             | Channel and email integrations           |
-| `google-calendar-client-id`, `google-calendar-client-secret`, `google-oauth-client-id`, `auth-google-id`, `auth-google-secret` | Google Calendar and Google sign-in OAuth |
+| `google-calendar-client-id`, `google-calendar-client-secret`, `google-oauth-client-id` | Google integration OAuth |
 
 See [Environment variables](/docs/self-host/environment-variables) for what
 each underlying variable does.

@@ -34,15 +34,9 @@ export function LogoUpload({
     if (!file) return
 
     // Client-side validation
-    const accepted = [
-      'image/png',
-      'image/jpeg',
-      'image/gif',
-      'image/webp',
-      'image/svg+xml'
-    ]
+    const accepted = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
     if (!accepted.includes(file.type)) {
-      toast.error('Use PNG, JPEG, GIF, WebP, or SVG')
+      toast.error('Use PNG, JPEG, GIF or WebP')
       return
     }
     if (file.size > 2 * 1024 * 1024) {
@@ -118,7 +112,7 @@ export function LogoUpload({
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
+            accept="image/png,image/jpeg,image/gif,image/webp"
             onChange={handleFileSelect}
             className="hidden"
             disabled={disabled || isUploading}
@@ -177,7 +171,7 @@ export function LogoUpload({
               <span className="text-sm text-muted-foreground">
                 {isUploading
                   ? 'Uploading...'
-                  : 'Click to upload logo (PNG, JPEG, SVG — max 2MB)'}
+                  : 'Click to upload logo (PNG, JPEG, WebP or GIF — max 2MB)'}
               </span>
             </button>
           )}

@@ -34,7 +34,7 @@ export function LandingCapabilities() {
   return (
     <LandingSection
       id="capabilities"
-      label="[04] Capabilities"
+      label="Capabilities"
       heading={LANDING_CAPABILITIES_HEADING}
       contentClassName="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
     >

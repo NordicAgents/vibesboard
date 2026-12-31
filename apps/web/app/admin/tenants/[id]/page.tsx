@@ -31,7 +31,6 @@ export default function TenantDetailPage({ params }: PageProps) {
   const [branding, setBranding] = React.useState<TenantBrandingDocument | null>(
     null
   )
-  const [loading, setLoading] = React.useState(true)
 
   // Unwrap params
   React.useEffect(() => {
@@ -42,7 +41,6 @@ export default function TenantDetailPage({ params }: PageProps) {
     if (!tenantId) return
 
     try {
-      setLoading(true)
       const response = await fetch(`/api/admin/tenants/${tenantId}`)
 
       if (!response.ok) {
@@ -56,8 +54,6 @@ export default function TenantDetailPage({ params }: PageProps) {
       console.error('Error fetching tenant:', error)
       toast.error('Failed to load tenant details')
       router.push('/admin/tenants')
-    } finally {
-      setLoading(false)
     }
   }, [tenantId, router])
 
@@ -67,7 +63,7 @@ export default function TenantDetailPage({ params }: PageProps) {
     }
   }, [tenantId, fetchTenant])
 
-  if (loading || !tenant) {
+  if (!tenant) {
     return (
       <div className="space-y-6">
         <div className="h-8 w-64 animate-pulse rounded bg-muted" />
@@ -97,7 +93,7 @@ export default function TenantDetailPage({ params }: PageProps) {
       />
 
       <Tabs defaultValue="overview" className="space-y-6">
-        <TabsList>
+        <TabsList className="max-w-full justify-start overflow-x-auto">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="branding">Branding</TabsTrigger>
           <TabsTrigger value="features">Features</TabsTrigger>

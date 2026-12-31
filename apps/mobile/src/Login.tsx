@@ -22,6 +22,7 @@ import {
   type Grant,
   type Session
 } from './api'
+import { credentials, readMode, type AuthSettings } from './settings/auth-mode'
 import { Registration, type Entry } from './settings/Registration'
 import { connect, transport } from './session'
 import { Button, Card, colors, Feedback, Field, Heading } from './ui'
@@ -86,11 +87,41 @@ export function Login({ signedIn }: { signedIn: (session: Session) => void }) {
   const [address, setAddress] = useState(defaultServer)
   const [editing, setEditing] = useState(!server)
   const [entry, setEntry] = useState<Entry>()
-  function showEntry(mode?:Entry) {
+  function showEntry(mode?: Entry) {
     setEntry(mode)
     setPassword('')
     setError('')
   }
+  const [settings, setSettings] = useState<AuthSettings>()
+  const [retry, setRetry] = useState(0)
+  const [sent, setSent] = useState(false)
+  const [otp, setOtp] = useState('')
+  const [remaining, setRemaining] = useState(0)
+  const useCode = settings?.mode === 'otp'
+  useEffect(() => {
+    if (!remaining) return
+    const id = setTimeout(() => setRemaining(remaining - 1), 1000)
+    return () => clearTimeout(id)
+  }, [remaining])
+  useEffect(() => {
+    if (!server || editing) return
+    const task = new AbortController()
+    setSettings(undefined)
+    setError('')
+    const api = createApi(server, '', () => {}, transport)
+    api('/api/auth/mode', { signal: task.signal })
+      .then(readMode)
+      .then(value => {
+        if (!task.signal.aborted) setSettings(value)
+      })
+      .catch(() => {
+        if (!task.signal.aborted)
+          setError(
+            'Could not load sign-in options. Check the server address and version.'
+          )
+      })
+    return () => task.abort()
+  }, [server, editing, retry])
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
@@ -138,8 +169,8 @@ export function Login({ signedIn }: { signedIn: (session: Session) => void }) {
     )
   }
 
-  async function login(method: 'email' | 'browser') {
-    if (active.current || editing || !server) return
+  async function login(method: 'email' | 'browser', resend = false) {
+    if (active.current || editing || !server || !settings) return
     Keyboard.dismiss()
     const task = new AbortController()
     active.current = task
@@ -150,11 +181,32 @@ export function Login({ signedIn }: { signedIn: (session: Session) => void }) {
     try {
       let token: string
       if (method === 'email') {
-        const result = await api<{ token: string }>('/api/auth/sign-in/email', {
-          method: 'POST',
-          signal,
-          body: JSON.stringify({ email: email.trim(), password })
-        })
+        if (useCode && (!sent || resend)) {
+          await api('/api/auth/email-otp/send-verification-otp', {
+            method: 'POST',
+            signal,
+            body: JSON.stringify({
+              email: email.trim().toLowerCase(),
+              type: 'sign-in'
+            })
+          })
+          if (!signal.aborted) {
+            setSent(true)
+            setRemaining(30)
+            setOtp('')
+          }
+          return
+        }
+        const result = await api<{ token: string }>(
+          useCode ? '/api/auth/sign-in/email-otp' : '/api/auth/sign-in/email',
+          {
+            method: 'POST',
+            signal,
+            body: JSON.stringify(
+              credentials(settings.mode, email, useCode ? otp : password)
+            )
+          }
+        )
         token = result.token
       } else {
         setPassword('')
@@ -192,7 +244,11 @@ export function Login({ signedIn }: { signedIn: (session: Session) => void }) {
     } catch (err) {
       if (signal.aborted) return
       if (err instanceof ApiError && err.status === 401)
-        setError('Check your email address and password.')
+        setError(
+          useCode
+            ? 'Check the code or request a new one.'
+            : 'Check your email address and password.'
+        )
       else if (
         err instanceof Error &&
         (err instanceof ApiError || err.name === 'Error')
@@ -230,13 +286,29 @@ export function Login({ signedIn }: { signedIn: (session: Session) => void }) {
           </View>
           <Card style={s.card}>
             <Heading>
-              {entry ? (entry==='signup'?'Create your account':entry==='recover'?'Reset your password':'Verify your email') : editing
-                ? 'Choose a server'
-                : stage === 'browser'
-                  ? 'Connect your phone'
-                  : 'Welcome back'}
+              {entry
+                ? entry === 'signup'
+                  ? 'Create your account'
+                  : entry === 'recover'
+                    ? 'Reset your password'
+                    : 'Verify your email'
+                : editing
+                  ? 'Choose a server'
+                  : stage === 'browser'
+                    ? 'Connect your phone'
+                    : useCode
+                      ? 'Welcome to Vibesboard'
+                      : 'Welcome back'}
             </Heading>
-            {entry ? <Registration server={server} mode={entry} email={email} setEmail={setEmail} done={()=>showEntry()}/> : editing ? (
+            {entry ? (
+              <Registration
+                server={server}
+                mode={entry}
+                email={email}
+                setEmail={setEmail}
+                done={() => showEntry()}
+              />
+            ) : editing ? (
               <>
                 <Text style={s.hint}>
                   Use the address provided by your workspace administrator. Only
@@ -283,6 +355,10 @@ export function Login({ signedIn }: { signedIn: (session: Session) => void }) {
                     setAddress(server)
                     setPassword('')
                     setError('')
+                    setSettings(undefined)
+                    setOtp('')
+                    setSent(false)
+                    setRemaining(0)
                     setEditing(true)
                   }}
                 >
@@ -296,7 +372,19 @@ export function Login({ signedIn }: { signedIn: (session: Session) => void }) {
                   </Text>
                   {!busy && <Text style={s.link}>Change</Text>}
                 </Pressable>
-                {stage === 'browser' ? (
+                {!settings ? (
+                  error ? (
+                    <>
+                      <Feedback message={error} />
+                      <Button
+                        label="Try again"
+                        onPress={() => setRetry(retry + 1)}
+                      />
+                    </>
+                  ) : (
+                    <ActivityIndicator color={colors.accent} />
+                  )
+                ) : stage === 'browser' ? (
                   <>
                     {code ? (
                       <>
@@ -344,7 +432,7 @@ export function Login({ signedIn }: { signedIn: (session: Session) => void }) {
                       label="Email"
                       value={email}
                       onChangeText={setEmail}
-                      editable={!busy}
+                      editable={!busy && !sent}
                       placeholder="you@company.com"
                       keyboardType="email-address"
                       autoCorrect={false}
@@ -352,51 +440,140 @@ export function Login({ signedIn }: { signedIn: (session: Session) => void }) {
                       autoCapitalize="none"
                       textContentType="username"
                     />
-                    <Field
-                      testID="login-password"
-                      label="Password"
-                      value={password}
-                      onChangeText={setPassword}
-                      editable={!busy}
-                      autoComplete="current-password"
-                      textContentType="password"
-                      secureTextEntry
-                      returnKeyType="go"
-                      onSubmitEditing={() => {
-                        if (email.trim() && password) void login('email')
-                      }}
-                    />
-                    <Pressable
-                      accessibilityRole="link"
-                      style={s.forgot}
-                      disabled={busy}
-                      onPress={() => showEntry('recover')}
-                    >
-                      <Text style={s.link}>Forgot password?</Text>
-                    </Pressable>
-                    {!!error && <Feedback message={error} />}
-                    <Button
-                      label="Sign in"
-                      onPress={() => void login('email')}
-                      busy={busy}
-                      disabled={!email.trim() || !password}
-                    />
-                    <Button label="Create account" variant="secondary" disabled={busy} onPress={()=>showEntry('signup')}/>
-                    <Pressable style={s.legal} accessibilityRole="button" disabled={busy} onPress={()=>showEntry('verify')}><Text style={s.link}>Resend verification email</Text></Pressable>
-                    <View style={s.divider}>
-                      <View style={s.rule} />
-                      <Text style={s.hint}>or</Text>
-                      <View style={s.rule} />
-                    </View>
-                    <Button
-                      label="Continue in browser"
-                      variant="secondary"
-                      disabled={busy}
-                      onPress={() => void login('browser')}
-                    />
-                    <Text style={[s.hint, s.center]}>
-                      Use a browser session or Google if available.
-                    </Text>
+                    {useCode ? (
+                      <>
+                        {sent && (
+                          <>
+                            <Text style={s.hint}>
+                              Enter the code from your email. It expires in 10
+                              minutes.
+                            </Text>
+                            <Field
+                              key="otp"
+                              label="Six-digit code"
+                              testID="login-otp"
+                              keyboardType="number-pad"
+                              autoComplete={
+                                Platform.OS === 'android'
+                                  ? 'sms-otp'
+                                  : 'one-time-code'
+                              }
+                              textContentType="oneTimeCode"
+                              autoFocus
+                              value={otp}
+                              editable={!busy}
+                              onChangeText={v =>
+                                setOtp(v.replace(/\D/g, '').slice(0, 6))
+                              }
+                            />
+                          </>
+                        )}
+                        {!!error && <Feedback message={error} />}
+                        <Button
+                          label={sent ? 'Verify and continue' : 'Continue'}
+                          busy={busy}
+                          disabled={!email.trim() || (sent && otp.length !== 6)}
+                          onPress={() => void login('email')}
+                        />
+                        {sent && (
+                          <>
+                            <Button
+                              variant="secondary"
+                              label={
+                                remaining
+                                  ? 'Resend in ' + remaining + 's'
+                                  : 'Resend code'
+                              }
+                              disabled={busy || remaining > 0}
+                              onPress={() => void login('email', true)}
+                            />
+                            <Button
+                              variant="secondary"
+                              label="Change email"
+                              disabled={busy}
+                              onPress={() => {
+                                setSent(false)
+                                setOtp('')
+                                setError('')
+                              }}
+                            />
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <Field
+                          testID="login-password"
+                          label="Password"
+                          value={password}
+                          onChangeText={setPassword}
+                          editable={!busy}
+                          autoComplete="current-password"
+                          textContentType="password"
+                          secureTextEntry
+                          returnKeyType="go"
+                          onSubmitEditing={() => {
+                            if (email.trim() && password) void login('email')
+                          }}
+                        />
+                        {settings.emailDelivery && (
+                          <Pressable
+                            accessibilityRole="link"
+                            style={s.forgot}
+                            disabled={busy}
+                            onPress={() => showEntry('recover')}
+                          >
+                            <Text style={s.link}>Forgot password?</Text>
+                          </Pressable>
+                        )}
+                        {!!error && <Feedback message={error} />}
+                        <Button
+                          label="Sign in"
+                          onPress={() => void login('email')}
+                          busy={busy}
+                          disabled={!email.trim() || !password}
+                        />
+                        {settings.emailDelivery ? (
+                          <>
+                            <Button
+                              label="Create account"
+                              variant="secondary"
+                              disabled={busy}
+                              onPress={() => showEntry('signup')}
+                            />
+                            <Pressable
+                              style={s.legal}
+                              accessibilityRole="button"
+                              disabled={busy}
+                              onPress={() => showEntry('verify')}
+                            >
+                              <Text style={s.link}>
+                                Resend verification email
+                              </Text>
+                            </Pressable>
+                          </>
+                        ) : (
+                          <Text style={s.hint}>
+                            Ask the administrator to create your account or
+                            reset your password.
+                          </Text>
+                        )}
+                        <View style={s.divider}>
+                          <View style={s.rule} />
+                          <Text style={s.hint}>or</Text>
+                          <View style={s.rule} />
+                        </View>
+                        <Button
+                          label="Continue in browser"
+                          variant="secondary"
+                          disabled={busy}
+                          onPress={() => void login('browser')}
+                        />
+                        <Text style={[s.hint, s.center]}>
+                          Use an existing browser session.
+                        </Text>
+                      </>
+                    )}
                   </>
                 )}
               </>

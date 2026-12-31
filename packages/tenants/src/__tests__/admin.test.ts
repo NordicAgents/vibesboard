@@ -330,3 +330,30 @@ describe('listTenantMembers', () => {
     })
   })
 })
+
+describe('the last workspace admin', () => {
+  async function seedTeam(adminDb: any) {
+    const owner = await seedUser(adminDb, 'owner@acme.com')
+    const mate = await seedUser(adminDb, 'mate@acme.com')
+    const r = await createTenantAsAdmin(adminDb, { name: 'Acme', slug: 'acme', createdBy: owner })
+    if (!r.ok) throw new Error('seed failed')
+    await adminDb.insert(tenantMembers).values({ tenantId: r.tenant.id, userId: mate, role: 'MEMBER' })
+    return { tenantId: r.tenant.id, owner, mate }
+  }
+
+  it('cannot be demoted or removed', async () => {
+    await withTestDb(async ({ adminDb }) => {
+      const { tenantId, owner } = await seedTeam(adminDb)
+      expect(await setMemberRole(adminDb, tenantId, owner, 'MEMBER')).toEqual({ ok: false, code: 'LAST_ADMIN' })
+      expect(await removeMember(adminDb, tenantId, owner)).toEqual({ ok: false, code: 'LAST_ADMIN' })
+    })
+  })
+
+  it('can step down once someone else is an admin', async () => {
+    await withTestDb(async ({ adminDb }) => {
+      const { tenantId, owner, mate } = await seedTeam(adminDb)
+      expect(await setMemberRole(adminDb, tenantId, mate, 'TENANT_ADMIN')).toEqual({ ok: true })
+      expect(await removeMember(adminDb, tenantId, owner)).toEqual({ ok: true })
+    })
+  })
+})

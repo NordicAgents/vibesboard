@@ -6,6 +6,7 @@ import {
   type Db,
   type DbTx
 } from '@vibesboard/adapter-postgres/client'
+import { DEFAULT_NOTIFICATION_CONFIG } from './notification-defaults.ts'
 import {
   sendExpoAlerts,
   getExpoReceipts,
@@ -21,6 +22,7 @@ import {
 // This is an infrastructure worker with no viewer session. Check all access
 // both in the notification transaction and when claiming delayed work. The
 // in-app flags default to enabled, so an explicit false on either overrides.
+const config = sql`COALESCE(a.notification_config, ${JSON.stringify(DEFAULT_NOTIFICATION_CONFIG)}::text::jsonb)`
 const eligibility = sql`
   JOIN sessions s ON s.id=d.session_id AND s.user_id=d.user_id AND s.expires_at > now()
   JOIN users u ON u.id=d.user_id AND NOT u.disabled
@@ -29,8 +31,8 @@ const eligibility = sql`
   JOIN agents a ON a.id=n.agent_id AND a.tenant_id=n.tenant_id
   JOIN conversations c ON c.id=n.conversation_id AND c.tenant_id=n.tenant_id AND c.agent_id=a.id
   WHERE (u.is_super_admin OR a.user_id=d.user_id OR m.role IN ('TENANT_ADMIN','SUPER_ADMIN'))
-    AND a.notification_config @> '{"enabled":true,"inApp":{"enabled":true}}'::jsonb
-    AND a.notification_config -> 'events' @> jsonb_build_array(n.event)
+    AND ${config} @> '{"enabled":true,"inApp":{"enabled":true}}'::jsonb
+    AND ${config} -> 'events' @> jsonb_build_array(n.event)
     AND NOT EXISTS (
       SELECT 1 FROM tenant_feature_toggles tf
       WHERE tf.tenant_id=n.tenant_id AND NOT tf.is_enabled

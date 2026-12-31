@@ -15,9 +15,12 @@ export function GatedWidgetPage({
   hasExistingAccess
 }: GatedWidgetPageProps) {
   const [verified, setVerified] = useState(hasExistingAccess)
+  const [accessToken, setAccessToken] = useState<string>()
 
   if (verified) {
-    return <PublicAgentExperience agent={agent} embed />
+    return (
+      <PublicAgentExperience agent={agent} embed accessToken={accessToken} />
+    )
   }
 
   return (
@@ -25,7 +28,10 @@ export function GatedWidgetPage({
       agentId={agent.id}
       agentName={agent.name}
       embed
-      onVerified={() => setVerified(true)}
+      onVerified={token => {
+        setAccessToken(token)
+        setVerified(true)
+      }}
     />
   )
 }

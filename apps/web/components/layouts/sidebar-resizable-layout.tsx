@@ -26,6 +26,7 @@ interface SidebarResizableLayoutProps {
   user?: any // Pass user prop to render UserMenu in the layout if needed
   isSuperAdmin?: boolean
   canManageTenant?: boolean
+  notifications?: React.ReactNode
   footerSwitcher?: React.ReactNode // Workspace switcher (with theme/settings) for the footer
 }
 
@@ -35,7 +36,8 @@ export function SidebarResizableLayout({
   user,
   isSuperAdmin,
   canManageTenant,
-  footerSwitcher
+  footerSwitcher,
+  notifications
 }: SidebarResizableLayoutProps) {
   const { isSidebarOpen, setIsSidebarOpen } = useSidebar()
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
@@ -283,11 +285,15 @@ export function SidebarResizableLayout({
               {isSidebarOpen ? (
                 /* Expanded: the workspace switcher hosts the theme + settings
                    actions inside its dropdown (see SidebarFooterMenu). */
-                <div className="min-w-0 flex-1">{footerSwitcher}</div>
+                <>
+                  <div className="min-w-0 flex-1">{footerSwitcher}</div>
+                  {notifications}
+                </>
               ) : (
                 /* Collapsed rail: switcher is hidden, so keep the standalone
                    controls reachable as stacked icons. */
                 <>
+                  {notifications}
                   <ThemeToggle />
                   {user && (
                     <UserMenu
@@ -306,6 +312,7 @@ export function SidebarResizableLayout({
           {/* Mobile top bar */}
           <div className="pointer-events-none absolute left-0 top-0 z-10 flex w-full items-center justify-end p-2 lg:hidden">
             <div className="pointer-events-auto flex items-center gap-2">
+              {notifications}
               <ThemeToggle />
               {user && (
                 <UserMenu

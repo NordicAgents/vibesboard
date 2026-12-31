@@ -26,6 +26,8 @@ interface CompatChatOptions {
   streamProtocol?: 'text' | 'data'
   /** Extra body fields forwarded to the API */
   body?: AnyRecord
+  /** Extra request headers, read again for every message */
+  headers?: Record<string, string>
   /** Initial messages in legacy Message format (id, role, content) */
 
   initialMessages?: any[]
@@ -68,6 +70,7 @@ export function useCompatChat(options: CompatChatOptions = {}) {
     api = '/api/chat',
     streamProtocol = 'data',
     body,
+    headers,
     initialMessages,
     onResponse,
     onFinish,
@@ -82,6 +85,8 @@ export function useCompatChat(options: CompatChatOptions = {}) {
   onResponseRef.current = onResponse
   const bodyRef = useRef(body)
   bodyRef.current = body
+  const headersRef = useRef(headers)
+  headersRef.current = headers
 
   // Build transport once per api+streamProtocol change.
   // Body and onResponse are read via refs so we don't need to rebuild.
@@ -98,9 +103,13 @@ export function useCompatChat(options: CompatChatOptions = {}) {
           content: extractContent(m)
         }))
         return {
+          headers: headersRef.current ?? {},
           body: {
             ...(bodyRef.current ?? {}),
             ...opts.body,
+            ...(opts.trigger === 'regenerate-message'
+              ? { regenerate: true }
+              : {}),
             messages: legacyMessages
           }
         }
@@ -167,7 +176,14 @@ export function useCompatChat(options: CompatChatOptions = {}) {
     async (message: any, _opts?: any) => {
       const text =
         typeof message === 'string' ? message : extractContent(message)
-      return sendMessage?.({ text })
+      // Keep the caller's id: messages the page sends by itself are recognised,
+      // and hidden, by it.
+      const id = typeof message === 'string' ? undefined : message?.id
+      return sendMessage?.({
+        ...(id ? { id } : {}),
+        role: 'user',
+        parts: [{ type: 'text', text }]
+      })
     },
     [sendMessage]
   )

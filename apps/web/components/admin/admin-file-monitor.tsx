@@ -348,7 +348,7 @@ export function AdminFileMonitor() {
                       <div className="space-y-1">
                         <div className="font-medium">{file.fileName}</div>
                         <div className="text-sm text-muted-foreground">
-                          Agent: {file.agentName} •{' '}
+                          {file.agentName && `Agent: ${file.agentName} • `}
                           {formatFileSize(file.fileSize)} • {file.mimeType}
                         </div>
                       </div>
@@ -357,9 +357,11 @@ export function AdminFileMonitor() {
 
                     {file.status === 'indexed' && (
                       <div className="text-sm text-muted-foreground">
-                        {file.chunkCount} chunks •{' '}
-                        {file.totalTokens?.toLocaleString()} tokens • Completed{' '}
-                        {formatDate(file.processingCompletedAt)}
+                        {file.chunkCount != null &&
+                          `${file.chunkCount} chunks • `}
+                        {file.totalTokens != null &&
+                          `${file.totalTokens.toLocaleString()} tokens • `}
+                        Completed {formatDate(file.processingCompletedAt)}
                       </div>
                     )}
 

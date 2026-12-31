@@ -30,25 +30,29 @@ export function TenantFeaturesTab({ tenantId }: TenantFeaturesTabProps) {
   const [features, setFeatures] = React.useState<TenantFeatureStatus[]>([])
   const [loading, setLoading] = React.useState(true)
 
-  const fetchFeatures = React.useCallback(async () => {
-    try {
-      setLoading(true)
+  // `quiet` refreshes after a switch without blanking the list.
+  const fetchFeatures = React.useCallback(
+    async (quiet = false) => {
+      try {
+        if (!quiet) setLoading(true)
 
-      // Fetch tenant configuration
-      const configResponse = await fetch(`/api/tenants/${tenantId}/config`)
-      if (!configResponse.ok) throw new Error('Failed to fetch tenant config')
-      const configData = await configResponse.json()
+        // Fetch tenant configuration
+        const configResponse = await fetch(`/api/tenants/${tenantId}/config`)
+        if (!configResponse.ok) throw new Error('Failed to fetch tenant config')
+        const configData = await configResponse.json()
 
-      const statuses: TenantFeatureStatus[] =
-        configData.tenant?.features || configData.features || []
-      setFeatures(statuses)
-    } catch (error) {
-      console.error('Error fetching features:', error)
-      toast.error('Failed to load features')
-    } finally {
-      setLoading(false)
-    }
-  }, [tenantId])
+        const statuses: TenantFeatureStatus[] =
+          configData.tenant?.features || configData.features || []
+        setFeatures(statuses)
+      } catch (error) {
+        console.error('Error fetching features:', error)
+        toast.error('Failed to load features')
+      } finally {
+        setLoading(false)
+      }
+    },
+    [tenantId]
+  )
 
   React.useEffect(() => {
     fetchFeatures()
@@ -70,42 +74,8 @@ export function TenantFeaturesTab({ tenantId }: TenantFeaturesTabProps) {
         throw new Error(data.error || 'Failed to toggle feature')
       }
 
-      // Optimistically update UI — cascade through all descendants
-      setFeatures(prev => {
-        const toggled = prev.find(f => f.id === featureId)
-        if (!toggled) return prev
-
-        // Collect all descendant names recursively
-        const getDescendantNames = (parentName: string): Set<string> => {
-          const names = new Set<string>()
-          for (const f of prev) {
-            if (f.parentFlagName === parentName) {
-              names.add(f.name)
-              for (const n of getDescendantNames(f.name)) {
-                names.add(n)
-              }
-            }
-          }
-          return names
-        }
-        const descendants = getDescendantNames(toggled.name)
-
-        return prev.map(f => {
-          // Update the toggled feature
-          if (f.id === featureId) {
-            return { ...f, isEnabled: enabled, isOverridden: true }
-          }
-          // If toggling OFF, cascade disable to all descendants
-          if (!enabled && descendants.has(f.name)) {
-            return { ...f, isDisabledByParent: true }
-          }
-          // If toggling ON, un-cascade direct children only
-          if (enabled && f.parentFlagName === toggled.name) {
-            return { ...f, isDisabledByParent: false }
-          }
-          return f
-        })
-      })
+      // A parent switch changes its children, so re-read the lot.
+      await fetchFeatures(true)
 
       toast.success('Feature updated successfully')
     } catch (error) {

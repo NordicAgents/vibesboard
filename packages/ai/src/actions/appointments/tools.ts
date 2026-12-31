@@ -6,9 +6,8 @@ import {
   upsertBooking,
   findActiveBookingByAttendee,
   setBookingStatus,
-  listBookingsForDay,
 } from '@vibesboard/scheduling/bookings'
-import { formatSlotDisplay } from '../shared/calendar.ts'
+import { formatSlotDisplay, localDate, wallClockToInstant } from '../shared/calendar.ts'
 import type { RegisteredTool } from '@vibesboard/ai/tools/base'
 import type { VibeAgent } from '@vibesboard/contracts'
 import type { ActionContext } from '../types.ts'
@@ -41,16 +40,16 @@ function deriveBookingFields(
   ctx: AppointmentsToolContext,
   startTime: string,
   attendeeName: string,
-): { durationMinutes: number; endTime: string; title: string; description?: string } | null {
+): { durationMinutes: number; endTime: string; title: string; description?: string } {
   const validDuration =
     typeof args.duration_minutes === 'number' && args.duration_minutes > 0
   const durationMinutes = validDuration
     ? (args.duration_minutes as number)
     : ctx.config.defaultDurationMinutes
 
-  const startMs = new Date(startTime).getTime()
-  if (isNaN(startMs)) return null
-  const endTime = new Date(startMs + durationMinutes * 60 * 1000).toISOString()
+  const endTime = new Date(
+    new Date(startTime).getTime() + durationMinutes * 60 * 1000
+  ).toISOString()
 
   const title = args.title
     ? String(args.title)
@@ -66,20 +65,77 @@ function parseBookingArgs(
   args: Record<string, unknown>,
   ctx: AppointmentsToolContext,
 ): string | ParsedBookingArgs {
-  const startTime = String(args.start_time ?? '').trim()
+  const requestedStart = String(args.start_time ?? '').trim()
   const attendeeName = String(args.attendee_name ?? '').trim()
   const attendeeEmail = String(args.attendee_email ?? '').trim()
 
-  if (!startTime || !attendeeName || !attendeeEmail) {
+  if (!requestedStart || !attendeeName || !attendeeEmail) {
     return 'Missing required fields: start_time, attendee_name, and attendee_email are all required.'
   }
 
-  const derived = deriveBookingFields(args, ctx, startTime, attendeeName)
-  if (!derived) {
+  const start = wallClockToInstant(requestedStart, ctx.config.timezone)
+  if (!start) {
     return 'Invalid start_time format. Use ISO 8601 (e.g., 2024-03-15T14:00:00).'
   }
 
-  return { startTime, attendeeName, attendeeEmail, ...derived }
+  const startTime = start.toISOString()
+  return {
+    startTime,
+    attendeeName,
+    attendeeEmail,
+    ...deriveBookingFields(args, ctx, startTime, attendeeName)
+  }
+}
+
+/** Times on a date that are inside opening hours, free and still to come. */
+async function findOpenSlots(
+  ctx: AppointmentsToolContext,
+  date: string,
+  durationMinutes: number,
+  excludeEventId?: string,
+) {
+  const accessToken = await getValidAccessToken(ctx.connection)
+  const slots = await createProvider(ctx.connection, accessToken).checkAvailability({
+    date,
+    durationMinutes,
+    timezone: ctx.config.timezone,
+    availableHours: ctx.config.availableHours,
+    availableDays: ctx.config.availableDays,
+    bufferMinutes: ctx.config.bufferMinutes,
+    excludeEventId
+  })
+  return slots.filter(slot => new Date(slot.start).getTime() > Date.now())
+}
+
+/**
+ * Check a time right before it is written to the calendar. The model may skip
+ * check_availability, invent a time, or use a list that has since gone stale.
+ * Returns what to tell the model, or null when the time is free.
+ */
+async function rejectUnavailable(
+  ctx: AppointmentsToolContext,
+  startTime: string,
+  durationMinutes: number,
+  excludeEventId?: string,
+): Promise<string | null> {
+  const start = new Date(startTime)
+  const slots = await findOpenSlots(
+    ctx,
+    localDate(start, ctx.config.timezone),
+    durationMinutes,
+    excludeEventId,
+  )
+  if (slots.some(slot => new Date(slot.start).getTime() === start.getTime())) {
+    return null
+  }
+  const open = slots
+    .slice(0, 8)
+    .map(slot => formatSlotDisplay(slot.start, ctx.config.timezone))
+  return `NOT booked: ${formatSlotDisplay(startTime, ctx.config.timezone)} is not available. ${
+    open.length
+      ? `Open times that day: ${open.join('; ')}.`
+      : 'Nothing is open that day; try another date.'
+  }`
 }
 
 function buildCheckAvailabilityTool(ctx: AppointmentsToolContext): RegisteredTool {
@@ -116,17 +172,7 @@ function buildCheckAvailabilityTool(ctx: AppointmentsToolContext): RegisteredToo
           : ctx.config.defaultDurationMinutes
 
       try {
-        const accessToken = await getValidAccessToken(ctx.connection)
-        const provider = createProvider(ctx.connection, accessToken)
-
-        const slots = await provider.checkAvailability({
-          date,
-          durationMinutes,
-          timezone: ctx.config.timezone,
-          availableHours: ctx.config.availableHours,
-          availableDays: ctx.config.availableDays,
-          bufferMinutes: ctx.config.bufferMinutes
-        })
+        const slots = await findOpenSlots(ctx, date, durationMinutes)
 
         if (slots.length === 0) {
           return `No available slots on ${date} for a ${durationMinutes}-minute appointment. Try a different date.`
@@ -160,7 +206,7 @@ function buildBookAppointmentTool(ctx: AppointmentsToolContext): RegisteredTool 
           start_time: {
             type: 'string',
             description:
-              'Appointment start time in ISO 8601 format (e.g., 2024-03-15T14:00:00).'
+              `Appointment start time in ISO 8601 format, in ${ctx.config.timezone} time (e.g., 2024-03-15T14:00:00). Must be one of the times returned by check_availability.`
           },
           attendee_name: {
             type: 'string',
@@ -191,6 +237,25 @@ function buildBookAppointmentTool(ctx: AppointmentsToolContext): RegisteredTool 
       if (typeof parsed === 'string') return parsed
 
       try {
+        // A retry after a timeout must find the booking it already made, not
+        // be told that its own time is taken.
+        const existing = await findActiveBookingByAttendee(
+          ctx.agent.tenantId!,
+          ctx.agent.id,
+          parsed.attendeeEmail,
+          parsed.startTime
+        )
+        if (existing) {
+          return `Already booked: ${formatSlotDisplay(existing.startTime, ctx.config.timezone)} for ${existing.attendeeName}.`
+        }
+
+        const unavailable = await rejectUnavailable(
+          ctx,
+          parsed.startTime,
+          parsed.durationMinutes
+        )
+        if (unavailable) return unavailable
+
         const accessToken = await getValidAccessToken(ctx.connection)
         const provider = createProvider(ctx.connection, accessToken)
 
@@ -277,8 +342,14 @@ function buildRescheduleAppointmentTool(ctx: AppointmentsToolContext): Registere
     },
     execute: async args => {
       const attendeeEmail = String(args.attendee_email ?? '').trim()
-      const originalStartTime = String(args.original_start_time ?? '').trim()
-      const newStartTime = String(args.new_start_time ?? '').trim()
+      const originalStartTime = wallClockToInstant(
+        String(args.original_start_time ?? '').trim(),
+        ctx.config.timezone
+      )?.toISOString()
+      const newStartTime = wallClockToInstant(
+        String(args.new_start_time ?? '').trim(),
+        ctx.config.timezone
+      )?.toISOString()
 
       if (!attendeeEmail || !originalStartTime || !newStartTime) {
         return 'Missing required fields: attendee_email, original_start_time, and new_start_time.'
@@ -304,6 +375,13 @@ function buildRescheduleAppointmentTool(ctx: AppointmentsToolContext): Registere
           typeof args.duration_minutes === 'number' && args.duration_minutes > 0
             ? args.duration_minutes * 60_000
             : originalDuration
+        const unavailable = await rejectUnavailable(
+          ctx,
+          newStartTime,
+          Math.round(durationMs / 60_000),
+          booking.externalEventId
+        )
+        if (unavailable) return unavailable
         const newEndTime = new Date(
           new Date(newStartTime).getTime() + durationMs
         ).toISOString()
@@ -361,7 +439,10 @@ function buildCancelAppointmentTool(ctx: AppointmentsToolContext): RegisteredToo
     },
     execute: async args => {
       const attendeeEmail = String(args.attendee_email ?? '').trim()
-      const startTime = String(args.start_time ?? '').trim()
+      const startTime = wallClockToInstant(
+        String(args.start_time ?? '').trim(),
+        ctx.config.timezone
+      )?.toISOString()
 
       if (!attendeeEmail || !startTime) {
         return 'Missing required fields: attendee_email and start_time.'
@@ -404,69 +485,6 @@ function buildCancelAppointmentTool(ctx: AppointmentsToolContext): RegisteredToo
   }
 }
 
-function buildListAppointmentsTool(ctx: AppointmentsToolContext): RegisteredTool {
-  return {
-    function: {
-      name: 'list_appointments',
-      description:
-        'List appointments for a specific date. Optionally filter by attendee email.',
-      parameters: {
-        type: 'object',
-        properties: {
-          date: {
-            type: 'string',
-            description: 'The date to list appointments for, in YYYY-MM-DD format.'
-          },
-          attendee_email: {
-            type: 'string',
-            description: 'Optional. Filter results to a specific attendee email.'
-          }
-        },
-        required: ['date']
-      }
-    },
-    execute: async (args) => {
-      const date = String(args.date ?? '').trim()
-      if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-        return 'Please provide a valid date in YYYY-MM-DD format.'
-      }
-
-      const attendeeEmail = args.attendee_email
-        ? String(args.attendee_email).trim().toLowerCase()
-        : null
-
-      try {
-        // Helper queries the day range, filters by attendee, and sorts ascending.
-        const bookings = await listBookingsForDay(
-          ctx.agent.tenantId!,
-          ctx.agent.id,
-          date,
-          attendeeEmail
-        )
-
-        if (bookings.length === 0) {
-          const suffix = attendeeEmail ? ` for ${attendeeEmail}` : ''
-          return `No appointments found on ${date}${suffix}.`
-        }
-
-        const lines = [`Appointments on ${date}:`]
-        bookings.forEach((b, i) => {
-          const duration = Math.round(
-            (new Date(b.endTime).getTime() - new Date(b.startTime).getTime()) / 60_000
-          )
-          lines.push(
-            `${i + 1}. ${formatSlotDisplay(b.startTime, ctx.config.timezone)} (${duration} min) — ${b.title} | ${b.attendeeName} (${b.attendeeEmail})`
-          )
-        })
-
-        return lines.join('\n')
-      } catch (error) {
-        return `Error listing appointments: ${error instanceof Error ? error.message : 'Unknown error'}`
-      }
-    }
-  }
-}
-
 /**
  * Build all appointment tools for an agent action with an active calendar connection.
  * Resolves the calendar connection from ctx.action.connectionId.
@@ -491,7 +509,8 @@ export async function buildAppointmentsTools(ctx: ActionContext): Promise<Regist
     buildCheckAvailabilityTool(toolCtx),
     buildBookAppointmentTool(toolCtx),
     buildRescheduleAppointmentTool(toolCtx),
-    buildCancelAppointmentTool(toolCtx),
-    buildListAppointmentsTool(toolCtx)
+    // No tool lists appointments: anyone chatting could read every customer's
+    // name and email.
+    buildCancelAppointmentTool(toolCtx)
   ]
 }

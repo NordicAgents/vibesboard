@@ -6,14 +6,14 @@ export interface LandingCta {
   external?: boolean
 }
 
-/** Chips above the headline: the two facts a self-hoster checks first. */
-export const LANDING_HERO_BADGES = ['Self-hosted', 'Bring your own model']
+/** Chips above the headline: what it costs to trust, and where it runs. */
+export const LANDING_HERO_BADGES = ['Open source', 'Hosted or self-hosted']
 
-export const LANDING_HERO_HEADING_LEAD = 'Know the real'
-export const LANDING_HERO_HEADING_HIGHLIGHT = 'vibe of your customers.'
+export const LANDING_HERO_HEADING_LEAD = 'AI agents that answer'
+export const LANDING_HERO_HEADING_HIGHLIGHT = 'and collect, anywhere.'
 
 export const LANDING_HERO_SUBHEADING =
-  'Your own agentic platform to build, deploy, and scale agents that vibe with people.'
+  'Create an agent for your business in minutes, then share it as a link or QR code, or put it on your website, WhatsApp or Instagram.'
 
 export const LANDING_HERO_PRIMARY_CTA: LandingCta = {
   label: 'Start self-hosting',
@@ -26,8 +26,8 @@ export const LANDING_HERO_SECONDARY_CTA: LandingCta = {
 }
 
 /**
- * The hero terminal. Three lines lifted from the README quickstart — enough to
- * prove the project runs locally without turning the hero into a manual.
+ * The open-source terminal. Three lines lifted from the README quickstart — enough to
+ * prove the project runs locally without turning the page into a manual.
  */
 export const LANDING_HERO_COMMAND = [
   'git clone https://github.com/NordicAgents/vibesboard.git',

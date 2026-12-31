@@ -241,13 +241,17 @@ export const agentChatMessageSchema = z.object({
   // provider as a real system message. Server-side system prompts are added
   // separately by the chat route, never through this schema.
   role: z.enum(['user', 'assistant']),
-  content: z.string().max(2_000)
+  // Generous on purpose: earlier turns, including the agent's own long answers,
+  // are sent back here. The limit on what a person may type is applied to the
+  // newest message only (MAX_CHAT_MESSAGE_LENGTH in chat-history.ts).
+  content: z.string().max(100_000)
 })
 
 export const agentChatRequestSchema = z.object({
-  messages: z.array(agentChatMessageSchema).max(100),
+  messages: z.array(agentChatMessageSchema).min(1).max(500),
   conversationId: z.string().min(1).optional(),
-  handoffAgentId: z.string().min(1).optional()
+  handoffAgentId: z.string().min(1).optional(),
+  regenerate: z.boolean().optional()
 })
 
 export const publicAgentChatRequestSchema = agentChatRequestSchema.extend({

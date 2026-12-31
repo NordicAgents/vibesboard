@@ -1,15 +1,13 @@
 'use client'
 
-import { useCallback, useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { type Message } from '@vibesboard/contracts'
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 
 import { type PublicAgent } from '@vibesboard/contracts'
 import { AgentChat } from '@/components/agent-chat'
 import { Button } from '@/components/ui/button'
 import { IconCheck, IconClose } from '@/components/ui/icons'
-import { GoogleReviewCard } from '@/components/google-review-card'
+import { GoogleReviewButton } from '@/components/google-review-button'
 import { ThumbsUp, ThumbsDown } from 'lucide-react'
 
 interface PublicAgentExperienceProps {
@@ -18,29 +16,41 @@ interface PublicAgentExperienceProps {
   embed?: boolean
   /** Tenant branding logo URL. Falls back to /logo_1.png if not set. */
   logoUrl?: string | null
+  /** Proof of access for the widget, where cookies may be blocked. */
+  accessToken?: string
 }
+
+const subscribeToNothing = () => () => {}
 
 export function PublicAgentExperience({
   agent,
   googleReviewPlaceId,
   embed,
-  logoUrl
+  logoUrl,
+  accessToken
 }: PublicAgentExperienceProps) {
-  const router = useRouter()
   const [showThankYou, setShowThankYou] = useState(false)
-  const [completedMessages, setCompletedMessages] = useState<Message[]>([])
   const [completedConversationId, setCompletedConversationId] = useState<
     string | null
   >(null)
-  const [reviewShared, setReviewShared] = useState(false)
   const [feedbackRating, setFeedbackRating] = useState<
     'positive' | 'negative' | null
   >(null)
+  const [feedbackFailed, setFeedbackFailed] = useState(false)
+  const [visitorToken, setVisitorToken] = useState<string>()
+  const [chatNumber, setChatNumber] = useState(0)
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false)
 
+  const requestHeaders = useMemo(
+    () => ({
+      ...(accessToken ? { 'x-access-token': accessToken } : {}),
+      ...(visitorToken ? { 'x-visitor-token': visitorToken } : {})
+    }),
+    [accessToken, visitorToken]
+  )
+
   const handleChatComplete = useCallback(
-    (messages?: Message[], conversationId?: string) => {
-      if (messages) setCompletedMessages(messages)
+    (_messages?: unknown, conversationId?: string) => {
       if (conversationId) setCompletedConversationId(conversationId)
       setShowThankYou(true)
     },
@@ -51,34 +61,47 @@ export function PublicAgentExperience({
     async (rating: 'positive' | 'negative') => {
       if (!completedConversationId || feedbackRating) return
       setFeedbackSubmitting(true)
+      setFeedbackFailed(false)
       try {
-        await fetch(
+        const response = await fetch(
           `/api/public/agents/${agent.id}/conversations/${completedConversationId}/feedback`,
           {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...requestHeaders },
             body: JSON.stringify({ rating })
           }
         )
+        if (!response.ok) throw new Error('Feedback was not saved')
         setFeedbackRating(rating)
       } catch {
-        // Silently fail — feedback is non-critical
+        setFeedbackFailed(true)
       } finally {
         setFeedbackSubmitting(false)
       }
     },
-    [agent.id, completedConversationId, feedbackRating]
+    [agent.id, completedConversationId, feedbackRating, requestHeaders]
+  )
+
+  // Opened directly, a widget page has no website around it to close it.
+  const canClose = useSyncExternalStore(
+    subscribeToNothing,
+    () => Boolean(embed) && window.parent !== window,
+    () => false
   )
 
   const handleClose = useCallback(() => {
-    if (embed) {
-      // Wildcard origin is intentional — embed widget runs on unknown parent domains.
-      // The receiving side (embed.js) validates e.origin before acting on the message.
-      window.parent.postMessage({ type: 'vibeagent:close' }, '*') // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration
-    } else {
-      router.push('/')
-    }
-  }, [router, embed])
+    // Wildcard origin is intentional — embed widget runs on unknown parent domains.
+    // The receiving side (embed.js) validates e.origin before acting on the message.
+    window.parent.postMessage({ type: 'vibeagent:close' }, '*') // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration
+  }, [])
+
+  const handleStartAgain = useCallback(() => {
+    setShowThankYou(false)
+    setCompletedConversationId(null)
+    setFeedbackRating(null)
+    setFeedbackFailed(false)
+    setChatNumber(n => n + 1)
+  }, [])
 
   // Generate a consistent avatar gradient from agent name
   const avatarInitial = agent.name?.[0]?.toUpperCase() ?? 'A'
@@ -120,11 +143,11 @@ export function PublicAgentExperience({
             </motion.div>
             <div className="space-y-2">
               <h2 className="font-sans text-2xl font-medium tracking-tight text-[#222f30] dark:text-[#f5f8f7]">
-                Thanks for vibing!
+                Thank you!
               </h2>
               <p className="text-sm leading-relaxed text-[#445e5f] dark:text-[#6f7f80]">
                 {agent.mode === 'collector'
-                  ? "We've collected your responses. You can close this page now."
+                  ? "We've collected your responses."
                   : 'We hope you found what you were looking for!'}
               </p>
             </div>
@@ -134,7 +157,9 @@ export function PublicAgentExperience({
                 <p className="text-xs text-[#6f7f80]">
                   {feedbackRating
                     ? 'Thanks for your feedback!'
-                    : 'How was your experience?'}
+                    : feedbackFailed
+                      ? 'That did not save. Please try again.'
+                      : 'How was your experience?'}
                 </p>
                 {!feedbackRating && (
                   <div className="flex items-center gap-3">
@@ -171,26 +196,24 @@ export function PublicAgentExperience({
             )}
 
             <div className="mt-2 flex flex-col items-center gap-3">
-              {!embed &&
-                googleReviewPlaceId &&
-                agent.mode === 'collector' &&
-                completedMessages.length > 0 && (
-                  <GoogleReviewCard
-                    agentId={agent.id}
-                    placeId={googleReviewPlaceId}
-                    messages={completedMessages}
-                    onShare={() => setReviewShared(true)}
-                  />
-                )}
-              {(!googleReviewPlaceId ||
-                agent.mode !== 'collector' ||
-                reviewShared) && (
+              {!embed && googleReviewPlaceId && agent.mode === 'collector' && (
+                <GoogleReviewButton placeId={googleReviewPlaceId} />
+              )}
+              <Button
+                onClick={handleStartAgain}
+                variant={embed ? 'outline' : 'default'}
+                size="lg"
+                className="rounded-full px-10"
+              >
+                Start a new chat
+              </Button>
+              {canClose && (
                 <Button
                   onClick={handleClose}
                   size="lg"
                   className="rounded-full px-10"
                 >
-                  Done
+                  Close
                 </Button>
               )}
             </div>
@@ -230,29 +253,33 @@ export function PublicAgentExperience({
                 </p>
               </div>
 
-              {/* Close button */}
-              <Button
-                variant="ghost"
-                onClick={handleClose}
-                aria-label="Close chat"
-                className="h-8 gap-1.5 rounded-full px-3 text-[#6f7f80] hover:bg-[#e4e3e3]/60 hover:text-[#222f30] dark:hover:bg-[#344348]/60 dark:hover:text-[#f5f8f7]"
-              >
-                <IconClose className="size-4" />
-                <span className="text-xs font-medium">Close chat</span>
-              </Button>
+              {/* Only the widget has something to close; a page has its tab. */}
+              {canClose && (
+                <Button
+                  variant="ghost"
+                  onClick={handleClose}
+                  aria-label="Close chat"
+                  className="h-8 gap-1.5 rounded-full px-3 text-[#6f7f80] hover:bg-[#e4e3e3]/60 hover:text-[#222f30] dark:hover:bg-[#344348]/60 dark:hover:text-[#f5f8f7]"
+                >
+                  <IconClose className="size-4" />
+                  <span className="text-xs font-medium">Close chat</span>
+                </Button>
+              )}
             </div>
           </div>
 
           {/* Chat body — fills all remaining space */}
           <AgentChat
+            key={chatNumber}
             agent={agent}
             endpoint={`/api/public/agents/${agent.id}/chat`}
             onChatComplete={handleChatComplete}
-            onClose={handleClose}
             agentAvatarGradient={avatarGradient}
             agentAvatarInitial={avatarInitial}
             agentLogoUrl={logoUrl}
             embed={embed}
+            requestHeaders={requestHeaders}
+            onVisitorToken={setVisitorToken}
           />
         </motion.div>
       )}

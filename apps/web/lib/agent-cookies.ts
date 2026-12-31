@@ -1,5 +1,6 @@
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { randomUUID } from 'crypto'
+import { VISITOR_TOKEN_HEADER, readVisitorToken } from '@/lib/visitor-token'
 
 const COOKIE_NAME = 'va_ext'
 const COOKIE_TTL_DAYS = 30
@@ -7,6 +8,11 @@ const COOKIE_TTL_DAYS = 30
 export async function ensureExternalSessionId(opts?: {
   crossOrigin?: boolean
 }) {
+  const fromToken = readVisitorToken(
+    (await headers()).get(VISITOR_TOKEN_HEADER)
+  )
+  if (fromToken) return fromToken
+
   const cookieStore = await cookies()
   const existing = cookieStore.get(COOKIE_NAME)?.value
 
@@ -25,9 +31,4 @@ export async function ensureExternalSessionId(opts?: {
     path: '/'
   })
   return value
-}
-
-export async function getExternalSessionId() {
-  const cookieStore = await cookies()
-  return cookieStore.get(COOKIE_NAME)?.value ?? null
 }

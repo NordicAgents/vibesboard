@@ -1,0 +1,2 @@
+/* ESLint's v4 compiler reads the same theme as the web app's v3 build. */
+@config "./apps/web/tailwind.config.js";
