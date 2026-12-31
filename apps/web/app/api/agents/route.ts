@@ -1,3 +1,4 @@
+import { NEW_AGENT_NOTIFICATION_CONFIG } from '@vibesboard/agents/notification-defaults'
 import { NextResponse } from 'next/server'
 import { eq, and, desc, sql } from 'drizzle-orm'
 import { uuidv7 } from 'uuidv7'
@@ -192,7 +193,8 @@ export async function POST(req: Request) {
     totalResponseCount: 0,
     retrievalStrategy: payload.retrievalStrategy ?? 'direct',
     notificationConfig:
-      sealNotificationConfig(payload.notificationConfig) ?? null,
+      sealNotificationConfig(payload.notificationConfig) ??
+      NEW_AGENT_NOTIFICATION_CONFIG,
     schedulingConfig: payload.schedulingConfig ?? null,
     bookingConfig: payload.bookingConfig ?? null,
     // dataConfig payload shape (from @vibesboard/agents/schema) differs from

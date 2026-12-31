@@ -3,6 +3,8 @@ import { SidebarList } from '@/components/sidebar-list'
 import { ReactNode, Suspense } from 'react'
 import { SidebarResizableLayout } from '@/components/layouts/sidebar-resizable-layout'
 import { TenantSwitcher } from '@/components/tenants'
+import { FeatureGate } from '@/components/tenants/feature-gate-client'
+import { NotificationBell } from '@/components/notifications/notification-bell'
 import { SidebarFooterMenu } from '@/components/sidebar-footer-menu'
 import { auth } from '@/auth'
 import { SidebarProvider } from '@/components/sidebar-context'
@@ -47,6 +49,16 @@ export async function PersistentSidebarLayout({
         user={session?.user}
         isSuperAdmin={isMultiTenant() && isSuperAdminUser}
         canManageTenant={canManageTenant}
+        notifications={
+          currentTenantId ? (
+            <FeatureGate
+              feature="AGENT_NOTIFICATIONS"
+              tenantId={currentTenantId}
+            >
+              <NotificationBell tenantId={currentTenantId} />
+            </FeatureGate>
+          ) : null
+        }
         footerSwitcher={
           <TenantSwitcher
             tenants={tenants}

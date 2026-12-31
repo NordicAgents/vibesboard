@@ -1,10 +1,11 @@
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { z } from 'zod'
 import {
   signToken,
   verifyToken,
   ACCESS_TOKEN_TTL_MS
 } from '@vibesboard/ai/access-gate-crypto'
+import { ACCESS_TOKEN_HEADER } from '@/lib/visitor-token'
 
 export {
   hashPassword,
@@ -35,11 +36,12 @@ function cookieName(agentId: string) {
 export async function setAccessCookie(
   agentId: string,
   opts?: { crossOrigin?: boolean }
-) {
+): Promise<string> {
   const cookieStore = await cookies()
+  const token = signToken(agentId)
   cookieStore.set({
     name: cookieName(agentId),
-    value: signToken(agentId),
+    value: token,
     httpOnly: true,
     secure: true,
     sameSite: opts?.crossOrigin ? 'none' : 'lax',
@@ -48,9 +50,15 @@ export async function setAccessCookie(
     // expires, rather than keeping a value the server will now reject anyway.
     maxAge: Math.floor(ACCESS_TOKEN_TTL_MS / 1000)
   })
+  return token
 }
 
 export async function hasValidAccessCookie(agentId: string): Promise<boolean> {
+  // The website widget sends the same signed grant in a header, because
+  // browsers may block its cookie there.
+  const headerToken = (await headers()).get(ACCESS_TOKEN_HEADER)
+  if (headerToken && verifyToken(headerToken, agentId)) return true
+
   const cookieStore = await cookies()
   const token = cookieStore.get(cookieName(agentId))?.value
   if (!token) return false

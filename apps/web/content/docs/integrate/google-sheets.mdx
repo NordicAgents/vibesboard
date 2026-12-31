@@ -32,7 +32,7 @@ It does **not** implement the interface's optional `queryRows` or `deleteRow` me
   Turn on the `AGENT_ACTIONS` feature flag for the tenant, then open an agent's **Actions** tab → **Data Sync** card.
 </Step>
 <Step title="Start the OAuth flow">
-  Click the **Google Sheets** button. This does a full page navigation (not a client-side route change) to `GET /api/data/auth/google-sheets`, since the route replies with a redirect that the app router can't follow client-side.
+  The app has no **Google Sheets** button yet, because a spreadsheet cannot be chosen in the app (see below). While signed in, open `GET /api/data/auth/google-sheets` directly in your browser.
 </Step>
 <Step title="Consent">
   The route checks the caller is authenticated, has an active tenant, and has `AGENT_ACTIONS` enabled, then redirects to Google's consent screen requesting:

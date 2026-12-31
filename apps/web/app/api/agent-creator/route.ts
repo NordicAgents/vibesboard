@@ -1,3 +1,4 @@
+import { NEW_AGENT_NOTIFICATION_CONFIG } from '@vibesboard/agents/notification-defaults'
 import { NextResponse } from 'next/server'
 import { createOpenAI } from '@ai-sdk/openai'
 import { streamText as aiStreamText, tool, createTextStreamResponse } from 'ai'
@@ -74,7 +75,8 @@ function buildAgentInsertValues(input: {
     maxAgentResponses: input.maxAgentResponses,
     totalResponseCount: 0,
     retrievalStrategy: payload.retrievalStrategy ?? 'direct',
-    bookingConfig: payload.bookingConfig ?? null
+    bookingConfig: payload.bookingConfig ?? null,
+    notificationConfig: NEW_AGENT_NOTIFICATION_CONFIG
   }
 }
 
@@ -154,7 +156,7 @@ ${availableTools.map(t => `- ${t.id}: ${t.name} – ${t.description}`).join('\n'
 - name (2-120 chars, friendly and clear)
 - instructions (detailed guidance on behavior, tone, and purpose)
 - greetingText (warm, welcoming first message users will see)
-- allowAnonymous (default: false; only enable after the user explicitly asks for a public link or embed)
+- allowAnonymous (default: true, so anyone with the link can chat; set false when the user wants it private or uses direct booking)
 - tools (suggest relevant tools based on needs, use tool IDs from the list above)
 - quickSuggestionsMode (default: "smart"; options: "off" | "smart" | "always")
 - quickSuggestionsCount (default: 4; options: 1–5)
@@ -383,7 +385,10 @@ content is fetched by the server before this conversation reaches you.
             name: args.name,
             instructions: args.instructions,
             greetingText: args.greetingText,
-            allowAnonymous: args.allowAnonymous ?? false,
+            // Match the preview, which shows new agents as open to anyone.
+            // Direct booking can read the calendar, so it stays private.
+            allowAnonymous:
+              args.allowAnonymous ?? bookingConfig?.mode !== 'direct',
             fileKeys: effectiveFileKeys,
             tools: toolsPayload,
             sourceUrls: allDetectedUrls,

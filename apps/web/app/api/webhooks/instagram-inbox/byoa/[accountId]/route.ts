@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { keepAlive } from '@/lib/webhooks/keep-alive'
 import {
   findByoaAccountById,
   decryptToken
@@ -113,7 +114,13 @@ async function processEntries(entries: any[], account: any, tenantId: string) {
         !event.message.is_echo &&
         !event.message.is_deleted
       ) {
-        await processInboundMessageForAccount(account, tenantId, pageId, event)
+        await processInboundMessageForAccount(
+          account,
+          tenantId,
+          pageId,
+          event,
+          keepAlive
+        )
       }
 
       if (event.delivery) {

@@ -134,3 +134,30 @@ describe('buildAgentSystemPrompt', () => {
     expect(p).toContain('Always respond in the same language as the user.')
   })
 })
+
+describe('date and accuracy', () => {
+  const now = new Date('2026-12-28T23:30:00Z')
+
+  it('states the date in the time zone of the business', () => {
+    const p = buildAgentSystemPrompt(
+      agent({ schedulingConfig: { timezone: 'Europe/Stockholm' } }),
+      null,
+      { now }
+    )
+    expect(p).toContain('Tuesday')
+    expect(p).toContain('29 December 2026')
+  })
+
+  it('does not pretend to know the local time when it has no time zone', () => {
+    expect(buildAgentSystemPrompt(agent(), null, { now })).toContain(
+      'do not state whether it is open'
+    )
+  })
+
+  it('forbids invented facts, and live transfers on the web', () => {
+    const p = buildAgentSystemPrompt(agent(), null, { webVisitor: true })
+    expect(p).toContain('Never guess')
+    expect(p).toContain('You cannot connect this chat to a person live')
+    expect(buildAgentSystemPrompt(agent())).not.toContain('person live')
+  })
+})

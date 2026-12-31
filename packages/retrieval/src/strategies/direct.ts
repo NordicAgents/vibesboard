@@ -8,6 +8,8 @@ import {
 
 const MAX_CONTEXT_CHARS = 30_000
 const FILE_BUDGET_RATIO = 0.6
+/** Below this, the start of a document says too little to be worth including. */
+const MIN_EXCERPT_CHARS = 1_000
 
 export class DirectRetriever implements Retriever {
   private config: RetrieverConfig
@@ -19,7 +21,10 @@ export class DirectRetriever implements Retriever {
 
   async build(): Promise<RetrieverResult> {
     const { fileKeys, sourceUrls = [] } = this.config
-    const fileBudget = Math.floor(MAX_CONTEXT_CHARS * FILE_BUDGET_RATIO)
+    // Leave room for web pages only when there are any.
+    const fileBudget = sourceUrls.length
+      ? Math.floor(MAX_CONTEXT_CHARS * FILE_BUDGET_RATIO)
+      : MAX_CONTEXT_CHARS
     const parts: string[] = []
     const sources: string[] = []
     let usedChars = 0
@@ -45,6 +50,15 @@ export class DirectRetriever implements Retriever {
           usedChars += file.charCount
         } else {
           hasOverflow = true
+          // The start of a long document beats knowing nothing about it.
+          const room = fileBudget - usedChars
+          if (room >= MIN_EXCERPT_CHARS) {
+            parts.push(
+              `[File: ${file.fileName} (beginning only)]\n${file.text.slice(0, room)}`
+            )
+            sources.push(file.fileName)
+            usedChars += room
+          }
         }
       }
     }

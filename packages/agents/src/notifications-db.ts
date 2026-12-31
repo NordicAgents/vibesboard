@@ -5,6 +5,7 @@ import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import * as schema from '@vibesboard/adapter-postgres/schema'
 import { getMigrateDb } from '@vibesboard/adapter-postgres/client'
 import {
+  agents,
   notifications,
   users,
   type Notification
@@ -17,9 +18,7 @@ import { queueMobileAlerts } from './mobile-alerts.ts'
 
 type Db = PostgresJsDatabase<typeof schema>
 
-// Note: the legacy NotificationDocument carries agentName; the PG table does
-// not store it (it is denormalized at the agent). The list API never used
-// agentName on the client list — map it to '' to preserve the wire shape.
+// The table does not store the agent's name; listNotifications joins it in.
 export const rowToNotification = (r: Notification): NotificationDocument => ({
   id: r.id,
   tenantId: r.tenantId,
@@ -71,12 +70,16 @@ export async function listNotifications(
     ? and(eq(notifications.tenantId, tenantId), eq(notifications.read, false))
     : eq(notifications.tenantId, tenantId)
   const rows = await db
-    .select()
+    .select({ notification: notifications, agentName: agents.name })
     .from(notifications)
+    .innerJoin(agents, eq(agents.id, notifications.agentId))
     .where(where)
     .orderBy(desc(notifications.createdAt))
     .limit(opts.limit)
-  return rows.map(rowToNotification)
+  return rows.map(row => ({
+    ...rowToNotification(row.notification),
+    agentName: row.agentName
+  }))
 }
 
 export async function countUnreadNotifications(

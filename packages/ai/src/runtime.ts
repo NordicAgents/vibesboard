@@ -31,9 +31,54 @@ interface RunAgentStreamArgs {
   toolContext?: ToolExecutionContext
   handoffTargetNames?: Record<string, string>
   remainingResponses?: number | null
+  /** The reader is a visitor on the public page or website widget. */
+  webVisitor?: boolean
 }
 
-export async function runAgentStream({
+/**
+ * Run an agent and stream its reply. Rejects when the model fails before
+ * saying anything, so callers can answer with a real error instead of an
+ * empty success.
+ */
+export async function runAgentStream(
+  args: RunAgentStreamArgs
+): Promise<ReadableStream<Uint8Array>> {
+  return requireFirstChunk(await startAgentStream(args))
+}
+
+/** Wait for the first bytes, and treat a stream that ends without any as a failure. */
+export async function requireFirstChunk(
+  stream: ReadableStream<Uint8Array>
+): Promise<ReadableStream<Uint8Array>> {
+  const reader = stream.getReader()
+  let first = await reader.read()
+  while (!first.done && first.value.length === 0) first = await reader.read()
+  if (first.done) throw new Error('The model returned an empty reply.')
+  const firstChunk = first.value
+
+  let started = false
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (!started) {
+        started = true
+        controller.enqueue(firstChunk)
+        return
+      }
+      try {
+        const { value, done } = await reader.read()
+        if (done) controller.close()
+        else controller.enqueue(value)
+      } catch (error) {
+        controller.error(error)
+      }
+    },
+    cancel(reason) {
+      return reader.cancel(reason)
+    }
+  })
+}
+
+async function startAgentStream({
   agent,
   messages,
   context,
@@ -42,7 +87,8 @@ export async function runAgentStream({
   onCompletion,
   toolContext,
   handoffTargetNames,
-  remainingResponses
+  remainingResponses,
+  webVisitor
 }: RunAgentStreamArgs) {
   // Check for tenant-scoped LLM config (agent-specific → tenant default → global).
   // previewToken bypasses tenant config so the agent preview always uses the platform key.
@@ -76,6 +122,7 @@ export async function runAgentStream({
       toolContext,
       handoffTargetNames,
       remainingResponses,
+      webVisitor,
       spec: tenantSpec,
       networkOpts,
     })
@@ -107,14 +154,16 @@ export async function runAgentStream({
       toolContext,
       hasFileOverflow: agentContext.hasFileOverflow,
       handoffTargetNames,
-      remainingResponses
+      remainingResponses,
+      webVisitor
     })
   }
 
   const systemPrompt = buildAgentSystemPrompt(agent, effectiveContext, {
     hasFileOverflow: agentContext.hasFileOverflow,
     handoffTargetNames,
-    remainingResponses
+    remainingResponses,
+    webVisitor
   })
 
   if (isResponses) {
@@ -151,7 +200,8 @@ export async function runAgentStream({
   // in all current deployments. Fix by passing handoffTargetNames when removing
   // or consolidating this legacy path.
   const systemPromptLegacy = buildAgentSystemPrompt(agent, effectiveContext, {
-    remainingResponses
+    remainingResponses,
+    webVisitor
   })
   // ai@7.x: system messages must go in `system`, not in `messages`.
   // Normalize rather than cast: anything that is not an assistant turn becomes
@@ -199,18 +249,39 @@ export async function runAgentStream({
               completionTokens: usage.outputTokens ?? 0
             }
           : undefined
-        await onCompletion(text && text.length > 0 ? text : streamed, mapped)
+        const reply = text && text.length > 0 ? text : streamed
+        if (reply.trim()) await onCompletion(reply, mapped)
       }
     }
   })
 
   return textStreamToReadable(
-    result.textStream,
+    textOrThrow(result.fullStream, safeDispose),
     () => safeDispose().catch(() => {}),
     chunk => {
       streamed += chunk
     }
   )
+}
+
+/**
+ * The text of a model stream, failing when the model does. The SDK's own
+ * `textStream` leaves errors out, so an expired key looked like a reply that
+ * happened to be empty.
+ */
+export async function* textOrThrow(
+  parts: AsyncIterable<{ type: string; text?: string; error?: unknown }>,
+  onError?: () => Promise<void> | void
+): AsyncGenerator<string> {
+  for await (const part of parts) {
+    if (part.type === 'text-delta' && part.text) yield part.text
+    if (part.type === 'error') {
+      await onError?.()
+      throw part.error instanceof Error
+        ? part.error
+        : new Error('The model provider returned an error.')
+    }
+  }
 }
 
 /**
@@ -272,6 +343,7 @@ interface ResponsesAgentWithToolsArgs {
   hasFileOverflow?: boolean
   handoffTargetNames?: Record<string, string>
   remainingResponses?: number | null
+  webVisitor?: boolean
 }
 
 /**
@@ -342,6 +414,7 @@ async function runAgentStreamWithSpec({
   toolContext,
   handoffTargetNames,
   remainingResponses,
+  webVisitor,
   spec,
   networkOpts = {},
 }: Omit<RunAgentStreamArgs, 'previewToken'> & { spec: import('@vibesboard/contracts').ProviderModelSpec; networkOpts?: ProviderNetworkOpts }) {
@@ -382,6 +455,7 @@ async function runAgentStreamWithSpec({
     hasFileOverflow: agentContext.hasFileOverflow,
     handoffTargetNames,
     remainingResponses,
+    webVisitor,
   })
 
   // ai@7.x: system messages must go in `system`, not in `messages`.
@@ -391,6 +465,12 @@ async function runAgentStreamWithSpec({
     role: m.role === 'assistant' ? ('assistant' as const) : ('user' as const),
     content: typeof m.content === 'string' ? m.content : '',
   }))
+
+  // Chats open with the agent's greeting, but some providers insist that the
+  // person speaks first.
+  if (payload[0]?.role === 'assistant') {
+    payload.unshift({ role: 'user', content: 'Hello' })
+  }
 
   // For non-Google providers: pass toolkit as Vercel AI SDK tools so models
   // that support tool calling (Anthropic, OpenAI) can use file_search etc.
@@ -403,13 +483,12 @@ async function runAgentStreamWithSpec({
       if (!executor) continue
       sdkTools[fn.name] = aiTool({
         description: fn.description ?? fn.name,
-        // Written out rather than `z.record(...)`: the AI SDK closes Zod 4
-        // records with `additionalProperties: false`, which tells the model the
-        // tool takes no arguments.
-        inputSchema: jsonSchema<Record<string, unknown>>({
-          type: 'object',
-          additionalProperties: {},
-        }),
+        // The tool's own schema, so the model knows which arguments to send.
+        inputSchema: jsonSchema<Record<string, unknown>>(
+          fn.parameters && Object.keys(fn.parameters).length
+            ? (fn.parameters as Parameters<typeof jsonSchema>[0])
+            : { type: 'object', properties: {} }
+        ),
         execute: async (args) => {
           try {
             const result = await executor(args as Record<string, any>, { fileContext: toolContext?.fileContext ?? effectiveContext })
@@ -546,19 +625,18 @@ async function runAgentStreamWithSpec({
       }
 
       if (!fullText) {
-        // Both turns produced no text — model may be in thinking-only mode.
-        // Surface a clear message rather than silently returning empty response.
-        const msg = 'I was unable to generate a response. The configured Gemini model appears to be in thinking-only mode with this API key. Please try a different model or provider in Settings → LLM Providers.'
-        fullText = msg
-        yield msg
+        // The owner needs to know, but a customer should not be told to change
+        // the workspace's settings.
+        await safeDispose()
+        throw new Error('The Gemini model returned no text. Try another model.')
       }
-      yield `\n<!--CHAT_COMPLETE:${JSON.stringify({ chatComplete: true, reason: null })}-->`
       await safeDispose()
       if (onCompletion) await onCompletion(fullText, { promptTokens, completionTokens })
     })()
     return textStreamToReadable(textIterable, () => safeDispose().catch(() => {}))
   }
 
+  let streamed = ''
   const result = await aiStreamText({
     model: buildProviderModel(spec, {}, networkOpts),
     system: systemPrompt,
@@ -568,13 +646,21 @@ async function runAgentStreamWithSpec({
     stopWhen: Object.keys(sdkTools).length > 0 ? stepCountIs(5) : undefined,
     async onFinish({ text, usage }) {
       await safeDispose()
-      if (onCompletion) {
-        await onCompletion(text, usage ? { promptTokens: usage.inputTokens ?? 0, completionTokens: usage.outputTokens ?? 0 } : undefined)
+      // `text` is only the last step; a reply that used a tool has more.
+      const reply = streamed.trim() ? streamed : text
+      if (onCompletion && reply.trim()) {
+        await onCompletion(reply, usage ? { promptTokens: usage.inputTokens ?? 0, completionTokens: usage.outputTokens ?? 0 } : undefined)
       }
     },
   })
 
-  return textStreamToReadable(result.textStream, () => safeDispose().catch(() => {}))
+  return textStreamToReadable(
+    textOrThrow(result.fullStream, safeDispose),
+    () => safeDispose().catch(() => {}),
+    chunk => {
+      streamed += chunk
+    }
+  )
 }
 
 const runResponsesAgentWithTools = async ({
@@ -588,13 +674,15 @@ const runResponsesAgentWithTools = async ({
   toolContext,
   hasFileOverflow,
   handoffTargetNames,
-  remainingResponses
+  remainingResponses,
+  webVisitor
 }: ResponsesAgentWithToolsArgs) => {
   const apiKey = previewToken ?? process.env.OPENAI_API_KEY ?? null
   const systemPrompt = buildAgentSystemPrompt(agent, context, {
     hasFileOverflow,
     handoffTargetNames,
-    remainingResponses
+    remainingResponses,
+    webVisitor
   })
   const conversation = formatConversation(messages)
 

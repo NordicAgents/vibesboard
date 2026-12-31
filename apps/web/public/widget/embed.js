@@ -1,4 +1,4 @@
-(function () {
+;(function () {
   'use strict'
 
   if (window.__vibeagent_loaded) return
@@ -98,6 +98,11 @@
     '    border-radius: 0;',
     '    border: none;',
     '  }',
+    // The panel fills the screen and has its own close button. Left on top,
+    // this one covers Send.
+    '  .va-widget-bubble.va-open {',
+    '    display: none;',
+    '  }',
     '  .va-widget-overlay {',
     '    display: block;',
     '    position: fixed;',
@@ -164,12 +169,14 @@
       }
       panel.classList.add('va-open')
       overlay.classList.add('va-open')
+      bubble.classList.add('va-open')
       bubble.innerHTML =
         '<svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>'
       bubble.setAttribute('aria-label', 'Close chat')
     } else {
       panel.classList.remove('va-open')
       overlay.classList.remove('va-open')
+      bubble.classList.remove('va-open')
       bubble.innerHTML =
         '<svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>'
       bubble.setAttribute('aria-label', 'Open chat')

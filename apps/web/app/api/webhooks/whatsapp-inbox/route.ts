@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { keepAlive } from '@/lib/webhooks/keep-alive'
 import { verifyWebhookSignature } from '@/lib/webhooks/verification'
 import {
   processInboundMessages,
@@ -73,7 +74,8 @@ export async function POST(request: NextRequest) {
             wabaId,
             phoneNumberId,
             value.messages,
-            value.contacts
+            value.contacts,
+            keepAlive
           )
         }
 

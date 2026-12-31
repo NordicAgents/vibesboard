@@ -27,7 +27,7 @@ export const AGENT_TEMPLATES: AgentTemplate[] = [
     icon: 'Headphones',
     defaults: {
       instructions:
-        "You are a helpful customer support agent for [Company Name]. Answer questions about our products, services, pricing, and policies. Be friendly and professional. If you don't know the answer, say so and offer to connect them with a human.",
+        "You are a helpful customer support agent for [Company Name]. Answer questions about our products, services, pricing, and policies. Be friendly and professional. If you don't know the answer, say so and offer to pass their question and contact details on to the team.",
       greetingText: 'Hi there! How can I help you today?',
       mode: 'provider',
       quickSuggestionsMode: 'smart'
@@ -68,14 +68,14 @@ export const AGENT_TEMPLATES: AgentTemplate[] = [
   },
   {
     id: 'appointment-booking',
-    name: 'Appointment Booking',
+    name: 'Appointment Requests',
     description: 'Collect details needed to schedule a meeting',
     icon: 'CalendarDays',
     defaults: {
       instructions:
-        'You help visitors book appointments. Collect their name, email, preferred date/time, and the reason for the meeting. Be warm and efficient. Confirm the details before completing.',
+        'You take appointment requests. Collect the name, email, preferred date and time, and the reason for the meeting. Repeat the details back before completing. Say that the team will confirm the appointment; it is not booked yet.',
       greetingText:
-        "Hi! I can help you schedule an appointment. Let's get started.",
+        'Hi! I can take your appointment request. What is your name?',
       mode: 'collector',
       quickSuggestionsMode: 'always',
       collectionFields: [

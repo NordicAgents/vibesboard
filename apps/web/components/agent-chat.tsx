@@ -60,6 +60,10 @@ interface AgentChatProps {
   agentAvatarInitial?: string
   agentLogoUrl?: string | null
   embed?: boolean
+  /** Sent with every message; the website widget proves who is chatting here. */
+  requestHeaders?: Record<string, string>
+  /** Lets the parent keep the visitor token when cookies are blocked. */
+  onVisitorToken?: (token: string) => void
 }
 
 const AUTO_START_PREFIX = '__auto_start__'
@@ -75,7 +79,9 @@ export function AgentChat({
   agentAvatarGradient = 'from-violet-400 to-purple-500',
   agentAvatarInitial = 'A',
   agentLogoUrl,
-  embed
+  embed,
+  requestHeaders,
+  onVisitorToken
 }: AgentChatProps) {
   const [conversationId, setConversationId] = useState<string | undefined>(
     initialConversationId
@@ -101,6 +107,7 @@ export function AgentChat({
   const scrollRef = useRef<HTMLDivElement>(null)
   const hasAutoTriggered = useRef(false)
   const isCorrecting = useRef(false)
+  const responseFailed = useRef(false)
 
   // Handoff state
   const [handoffChain, setHandoffChain] = useState<HandoffChainEntry[]>([])
@@ -190,8 +197,15 @@ export function AgentChat({
       ...(embed ? { embed: true } : {}),
       ...(handoffAgentId ? { handoffAgentId } : {})
     },
+    headers: requestHeaders,
     initialMessages: messagesToUse,
     onResponse(response: Response) {
+      // Present on failures too, so trying again continues the same chat.
+      const headerId = response.headers.get('x-conversation-id')
+      if (headerId) {
+        setConversationId(headerId)
+      }
+      responseFailed.current = !response.ok
       if (!response.ok) {
         const status = response.status
         response
@@ -215,9 +229,9 @@ export function AgentChat({
         return
       }
       setChatError(null)
-      const headerId = response.headers.get('x-conversation-id')
-      if (headerId) {
-        setConversationId(headerId)
+      const visitorToken = response.headers.get('x-visitor-token')
+      if (visitorToken) {
+        onVisitorToken?.(visitorToken)
       }
       const modeHeader = response.headers.get(
         'x-agent-mode'
@@ -259,6 +273,11 @@ export function AgentChat({
       // Completion detection is handled in useEffect
     },
     onError(_error: Error) {
+      // The server answered with a reason, which onResponse already shows.
+      if (responseFailed.current) {
+        responseFailed.current = false
+        return
+      }
       // Fires for transport-level failures onResponse never sees: the fetch
       // rejecting outright, or the stream throwing partway through. The
       // error's own message is SDK-internal, so it is deliberately not shown.

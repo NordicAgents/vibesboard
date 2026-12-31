@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { type AgentMode } from '@vibesboard/contracts'
+import { MAX_CHAT_MESSAGE_LENGTH } from '@vibesboard/agents/chat-history'
 import { PromptForm } from '@/components/prompt-form'
 import { ChatCompletionBanner } from '@/components/chat-completion'
 import { QuickSuggestions } from '@/components/quick-suggestions'
@@ -147,6 +148,7 @@ export function ChatPanel({
                 input={input}
                 setInput={setInput}
                 isLoading={isLoading}
+                maxLength={MAX_CHAT_MESSAGE_LENGTH}
                 onStop={() => stop()}
                 onClose={onClose}
                 canRegenerate={canRegenerate}

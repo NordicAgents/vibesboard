@@ -790,3 +790,29 @@ describe('conversation cross-tenant isolation (pg, regression)', () => {
     })
   })
 })
+
+describe('a returning visitor (pg)', () => {
+  it('starts a new conversation and leaves the last one alone', async () => {
+    await withTestDb(async ({ adminDb }) => {
+      const { tenantId, agentId } = await seedAgent(adminDb)
+      const visit = (content: string, startNew: boolean) =>
+        ensureConversation(
+          {
+            tenantId,
+            agentId,
+            externalId: 'visitor',
+            startNew,
+            initialMessages: [{ id: content, role: 'user', content }]
+          },
+          adminDb
+        )
+      const first = await visit('I am Anna, 070 000', true)
+      const second = await visit('hello again', true)
+      expect(second.id).not.toBe(first.id)
+      const kept = await getConversation(tenantId, agentId, first.id, adminDb)
+      expect(kept!.messages[0].content).toBe('I am Anna, 070 000')
+      // Messaging channels still continue one thread.
+      expect((await visit('whatsapp', false)).messages.length).toBeGreaterThan(0)
+    })
+  })
+})

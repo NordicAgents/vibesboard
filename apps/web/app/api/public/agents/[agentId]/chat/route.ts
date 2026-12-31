@@ -9,10 +9,17 @@ import {
   getConversation,
   recordConversationHandoff
 } from '@vibesboard/agents/conversations'
+import {
+  MAX_CHAT_MESSAGE_LENGTH,
+  buildChatHistory,
+  isAutomaticMessage,
+  recentMessages
+} from '@vibesboard/agents/chat-history'
 import { maybeAutoSummarize } from '@vibesboard/agents/auto-summarize'
 import { runAgentStream } from '@vibesboard/ai/runtime'
 import { ensureExternalSessionId } from '@/lib/agent-cookies'
 import { hasValidAccessCookie } from '@/lib/access-gate'
+import { VISITOR_TOKEN_HEADER, signVisitorToken } from '@/lib/visitor-token'
 import { nanoid } from '@vibesboard/utils'
 import {
   detectCompletionMarker,
@@ -90,6 +97,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ agentId: string }> }
 ) {
+  let openConversationId: string | undefined
   try {
     const { agentId } = await params
     const agent = await getAgentById(agentId)
@@ -121,7 +129,16 @@ export async function POST(
     // Check tenant usage limit
     const usageCheck = await checkUsageLimit(agent.tenantId!)
     if (!usageCheck.allowed) {
-      return usageLimitResponse(usageCheck)
+      if (usageCheck.suspended) return usageLimitResponse(usageCheck)
+      // Customers read this, so it says nothing about the owner's plan.
+      return NextResponse.json(
+        {
+          error: 'usage_limit_reached',
+          message:
+            'This assistant is not available right now. Please contact us directly.'
+        },
+        { status: 429 }
+      )
     }
 
     const tenantId = agent.tenantId!
@@ -132,10 +149,21 @@ export async function POST(
       ...body,
       externalId
     })
-    const normalizedMessages = payload.messages.map(message => ({
+    const incomingMessages = payload.messages.map(message => ({
       ...message,
       id: message.id ?? nanoid()
     })) as Message[]
+    if (
+      (incomingMessages.at(-1)?.content.length ?? 0) > MAX_CHAT_MESSAGE_LENGTH
+    ) {
+      return NextResponse.json(
+        {
+          error: 'message_too_long',
+          message: `That message is too long. Please keep it under ${MAX_CHAT_MESSAGE_LENGTH.toLocaleString('en')} characters.`
+        },
+        { status: 400 }
+      )
+    }
 
     const rateLimitSalt = getRateLimitSalt()
     const rateLimitWindowMs = positiveIntegerEnv(
@@ -181,8 +209,21 @@ export async function POST(
       agentId: agent.id,
       externalId,
       conversationId: payload.conversationId,
-      initialMessages: normalizedMessages
+      startNew: true,
+      initialMessages: incomingMessages.filter(m => !isAutomaticMessage(m))
     })
+    openConversationId = conversation.id
+
+    const isFirstTurn = !payload.conversationId
+    const history = isFirstTurn
+      ? incomingMessages
+      : buildChatHistory({
+          stored: conversation.messages ?? [],
+          incoming: incomingMessages,
+          regenerate: payload.regenerate
+        })
+    const savedHistory = history.filter(m => !isAutomaticMessage(m))
+    const normalizedMessages = recentMessages(history)
 
     // Determine which agent actually handles this request
     let activeAgent = agent
@@ -281,6 +322,23 @@ export async function POST(
       )
     }
 
+    // Use per-agent response counts from the conversation document
+    const agentResponseCount =
+      conversation.responseCounts?.[activeAgent.id] ?? 0
+    if (
+      activeAgent.maxResponses &&
+      agentResponseCount >= activeAgent.maxResponses
+    ) {
+      return NextResponse.json(
+        {
+          error: 'conversation_limit_reached',
+          message:
+            'This chat has reached its limit. Reload the page to start a new one.'
+        },
+        { status: 403 }
+      )
+    }
+
     const hasLifetimeResponseCap = activeAgent.maxAgentResponses != null
     if (hasLifetimeResponseCap) {
       const slotReserved = await reserveAgentResponseSlot(
@@ -336,25 +394,33 @@ export async function POST(
       ? [...systemPrefixes, ...normalizedMessages]
       : normalizedMessages
 
-    // Use per-agent response counts from the conversation document
-    const agentResponseCount =
-      conversation.responseCounts?.[activeAgent.id] ?? 0
-
     // Calculate remaining responses using the active agent's config
     const remainingResponses = activeAgent.maxResponses
       ? activeAgent.maxResponses - agentResponseCount
       : null
+
+    // Save the visitor's message before asking the model, so it survives even
+    // if the model never answers.
+    if (!isFirstTurn) {
+      await updateConversationMessages({
+        tenantId: tenantId,
+        agentId: agent.id,
+        conversationId: conversation.id,
+        messages: savedHistory
+      })
+    }
 
     const stream = await runAgentStream({
       agent: activeAgent,
       messages: agentMessages,
       handoffTargetNames,
       remainingResponses,
+      webVisitor: true,
       onCompletion: async (completion, usage) => {
         const reason = detectCompletionMarker(completion)
         const cleanedCompletion = stripCompletionMarkers(completion)
         const nextMessages = [
-          ...normalizedMessages,
+          ...savedHistory,
           {
             id: nanoid(),
             role: 'assistant' as const,
@@ -488,7 +554,8 @@ export async function POST(
       stream,
       activeAgent.maxResponses,
       agentResponseCount,
-      handoffTargetNames
+      handoffTargetNames,
+      { keepSuggestions: true }
     )
 
     const currentRemainingResponses = activeAgent.maxResponses
@@ -502,6 +569,9 @@ export async function POST(
         'Content-Encoding': 'identity',
         'X-Accel-Buffering': 'no',
         'x-conversation-id': conversation.id,
+        ...(isEmbed
+          ? { [VISITOR_TOKEN_HEADER]: signVisitorToken(externalId) }
+          : {}),
         'x-agent-mode': activeAgent.mode,
         'x-max-responses': String(activeAgent.maxResponses ?? ''),
         'x-max-agent-responses': String(activeAgent.maxAgentResponses ?? ''),
@@ -515,9 +585,25 @@ export async function POST(
     })
   } catch (err) {
     console.error('[public-chat] handler failed:', err)
+    if (err instanceof Error && err.name === 'ZodError') {
+      return NextResponse.json(
+        {
+          error: 'invalid_request',
+          message:
+            'That message could not be sent. Please reload and try again.'
+        },
+        { status: 400 }
+      )
+    }
     return NextResponse.json(
       { error: 'Chat request failed. Please try again.' },
-      { status: 500 }
+      {
+        status: 500,
+        // Lets "Try again" continue this conversation instead of opening another.
+        headers: openConversationId
+          ? { 'x-conversation-id': openConversationId }
+          : undefined
+      }
     )
   }
 }

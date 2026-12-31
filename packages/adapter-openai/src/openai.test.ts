@@ -726,7 +726,8 @@ describe('streamText token extraction from SSE', () => {
           model: 'gpt-5.4-nano',
           apiKey: 'sk-test-key',
         })
-        await drain(stream)
+        // A reply with no text is a failure, not a finished answer.
+        await expect(drain(stream)).rejects.toThrow(/empty reply/)
       }
     )
     const body = JSON.parse(capturedInit.body)

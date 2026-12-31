@@ -153,6 +153,23 @@ function chatCompletionsJson() {
 // existing specs are unaffected.
 export const TOOL_CALL_TRIGGER = 'E2E_TRIGGER_CREATE_AGENT'
 
+// A chat containing this word fails once, as if the provider were down, and then
+// works, so specs can check both the error and "Try again".
+const FAIL_ONCE = /E2E_FAIL_ONCE_\w+/g
+const alreadyFailed = new Set()
+function shouldFail(text) {
+  const key = text.match(FAIL_ONCE)?.at(-1)
+  if (!key || alreadyFailed.has(key)) return false
+  alreadyFailed.add(key)
+  return true
+}
+
+function writeFailure(res) {
+  // 400: the AI SDK retries a 5xx by itself, which would hide the failure.
+  res.writeHead(400, { 'Content-Type': 'application/json' })
+  res.end(JSON.stringify({ error: { message: 'E2E simulated failure' } }))
+}
+
 function collectText(body) {
   const messages = Array.isArray(body?.messages) ? body.messages : []
   return messages
@@ -264,6 +281,8 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && url.includes('/chat/completions')) {
     const body = await readBody(req)
 
+    if (shouldFail(collectText(body))) return writeFailure(res)
+
     // Tool-call path: only when the caller opted in AND the tool is on offer.
     const wantsToolCall = collectText(body).includes(TOOL_CALL_TRIGGER)
     const offersCreateAgent = (body?.tools ?? []).some(
@@ -296,6 +315,7 @@ const server = createServer(async (req, res) => {
     // Responses API names tools flat ({ type:'function', name }) rather than
     // nesting them under `function`.
     const responsesText = JSON.stringify(body?.input ?? body?.messages ?? '')
+    if (shouldFail(responsesText)) return writeFailure(res)
     const offersCreateAgentR = (body?.tools ?? []).some(
       (t) => (t?.name ?? t?.function?.name) === 'create_agent',
     )

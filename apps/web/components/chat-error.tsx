@@ -57,6 +57,13 @@ export function chatErrorFromResponse(
     }
   }
 
+  if (status === 400) {
+    return {
+      message: body?.message ?? 'Something went wrong sending that message.',
+      retryable: false
+    }
+  }
+
   if (status >= 500) {
     return {
       message: 'The agent could not respond just now. Please try again.',

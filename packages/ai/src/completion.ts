@@ -76,6 +76,11 @@ export function stripCompletionMarkers(text: string): string {
     .trim()
 }
 
+interface CompletionStreamOptions {
+  /** Pass tap-to-reply suggestions on to a client that shows them as buttons. */
+  keepSuggestions?: boolean
+}
+
 /**
  * Creates a TransformStream that buffers the entire response,
  * strips completion markers, and appends completion metadata.
@@ -86,7 +91,8 @@ export function stripCompletionMarkers(text: string): string {
 export function createCompletionTransformStream(
   maxResponses?: number | null,
   currentResponseCount?: number,
-  handoffTargetNames?: Record<string, string>
+  handoffTargetNames?: Record<string, string>,
+  options: CompletionStreamOptions = {}
 ): TransformStream<Uint8Array, Uint8Array> {
   const decoder = new TextDecoder()
   const encoder = new TextEncoder()
@@ -146,6 +152,13 @@ export function createCompletionTransformStream(
         }
       }
 
+      const suggestions = options.keepSuggestions
+        ? buffer.match(SUGGESTIONS_MARKER_REGEX)?.at(-1)
+        : null
+      if (suggestions && !completionReason) {
+        controller.enqueue(encoder.encode(`\n${suggestions}`))
+      }
+
       // Check max responses threshold
       const maxResponsesReached =
         maxResponses &&
@@ -188,12 +201,14 @@ export function wrapStreamWithCompletionDetection(
   stream: ReadableStream<Uint8Array>,
   maxResponses?: number | null,
   currentResponseCount?: number,
-  handoffTargetNames?: Record<string, string>
+  handoffTargetNames?: Record<string, string>,
+  options: CompletionStreamOptions = {}
 ): ReadableStream<Uint8Array> {
   const transformStream = createCompletionTransformStream(
     maxResponses,
     currentResponseCount,
-    handoffTargetNames
+    handoffTargetNames,
+    options
   )
   return stream.pipeThrough(transformStream)
 }

@@ -94,6 +94,31 @@ interface EnsureConversationArgs extends ConversationIdentifier {
   tenantId: string
   agentId: string
   initialMessages?: Message[]
+  /**
+   * Start a fresh conversation when no conversationId is given, instead of
+   * continuing the caller's last one. Web chat opens empty on every visit, so
+   * continuing would overwrite what the visitor said last time. Messaging
+   * channels, where the thread really is continuous, leave this off.
+   */
+  startNew?: boolean
+}
+
+/**
+ * Conversations have exactly one caller identity mode. Requiring the stored and
+ * supplied identity to match prevents a public visitor from attaching to a
+ * user-bound conversation (and vice versa) merely by learning its UUID.
+ */
+function isSameCaller(
+  existing: Pick<VibeAgentConversation, 'userId' | 'externalId'>,
+  { userId, externalId }: Pick<EnsureConversationArgs, 'userId' | 'externalId'>
+): boolean {
+  const userMatches = existing.userId
+    ? userId === existing.userId && !externalId
+    : !userId
+  const externalMatches = existing.externalId
+    ? externalId === existing.externalId && !userId
+    : !externalId
+  return userMatches && externalMatches
 }
 
 export async function ensureConversation(
@@ -103,7 +128,8 @@ export async function ensureConversation(
     conversationId,
     userId,
     externalId,
-    initialMessages = []
+    initialMessages = [],
+    startNew = false
   }: EnsureConversationArgs,
   db?: Db
 ): Promise<VibeAgentConversation> {
@@ -116,7 +142,8 @@ export async function ensureConversation(
           conversationId,
           userId,
           externalId,
-          initialMessages
+          initialMessages,
+          startNew
         },
         scopedDb
       )
@@ -128,24 +155,14 @@ export async function ensureConversation(
       if (existing.agentId !== agentId) {
         throw new Error('Conversation does not belong to agent')
       }
-      // Conversations have exactly one caller identity mode. Requiring the
-      // stored and supplied identity to match prevents a public visitor from
-      // attaching to a user-bound conversation (and vice versa) merely by
-      // learning its UUID.
-      const userIdentityMatches = existing.userId
-        ? userId === existing.userId && !externalId
-        : !userId
-      const externalIdentityMatches = existing.externalId
-        ? externalId === existing.externalId && !userId
-        : !externalId
-      if (!userIdentityMatches || !externalIdentityMatches) {
+      if (!isSameCaller(existing, { userId, externalId })) {
         throw new Error('Unauthorized conversation access')
       }
       return existing
     }
   }
 
-  if (!conversationId && externalId) {
+  if (!conversationId && externalId && !startNew) {
     const [row] = await db
       .select()
       .from(conversationsTable)

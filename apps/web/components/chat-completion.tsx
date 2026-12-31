@@ -30,7 +30,7 @@ export function ChatCompletion({
           <IconCheck className="size-6 text-green-600 dark:text-green-400" />
         </div>
         <div>
-          <h3 className="text-lg font-semibold">Thanks for vibing!</h3>
+          <h3 className="text-lg font-semibold">Thank you!</h3>
           <p className="mt-1 text-sm text-muted-foreground">
             We&apos;ve collected your response.
           </p>
@@ -120,7 +120,7 @@ export function ChatCompletionBanner({
             <IconCheck className="size-4 text-green-600 dark:text-green-400" />
           </div>
           <span className="text-sm font-medium">
-            Thanks for vibing! We&apos;ve collected your response.
+            Thank you! We&apos;ve collected your response.
           </span>
         </div>
         <div className="flex items-center gap-2">

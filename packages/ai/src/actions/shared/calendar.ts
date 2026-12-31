@@ -21,6 +21,29 @@ export function parseWallClock(datetime: string): Date {
   return new Date(iso.endsWith('Z') || /[+-]\d{2}:\d{2}$/.test(iso) ? iso : `${iso}Z`)
 }
 
+/**
+ * The moment a wall-clock time stands for in a time zone. A time that names its
+ * own offset is used as it is. Returns null when it is not a valid time.
+ */
+export function wallClockToInstant(datetime: string, timezone: string): Date | null {
+  const asUtc = parseWallClock(datetime)
+  if (isNaN(asUtc.getTime())) return null
+  if (/(Z|[+-]\d{2}:\d{2})$/.test(datetime)) return asUtc
+  // Look up the offset twice: the first guess can fall on the other side of a
+  // clock change.
+  const offsetAt = (ms: number) => {
+    const local = new Date(ms).toLocaleString('sv-SE', { timeZone: timezone })
+    return Date.parse(`${local.replace(' ', 'T')}Z`) - Math.floor(ms / 1000) * 1000
+  }
+  const guess = asUtc.getTime() - offsetAt(asUtc.getTime())
+  return new Date(asUtc.getTime() - offsetAt(guess))
+}
+
+/** The calendar date (YYYY-MM-DD) of a moment in a time zone. */
+export function localDate(instant: Date, timezone: string): string {
+  return instant.toLocaleDateString('sv-SE', { timeZone: timezone })
+}
+
 // ─── Conflict detection ─────────────────────────────────────────────
 
 export function hasConflict(busySlots: BusySlot[], startMs: number, endMs: number): boolean {

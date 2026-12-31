@@ -112,15 +112,6 @@ export function AgentDataSettings({
     onChange({ ...current, ...patch })
   }
 
-  const handleConnectGoogleSheets = () => {
-    // A full document navigation, not a client-side route change: this API
-    // route answers with a 302 to Google's consent screen, which the Next.js
-    // router cannot follow. An absolute URL keeps the destination unambiguous.
-    window.location.assign(
-      new URL('/api/data/auth/google-sheets', window.location.origin).toString()
-    )
-  }
-
   const handleDisconnect = async (connectionId: string) => {
     try {
       await fetch(`/api/data/connections/${connectionId}`, {
@@ -329,15 +320,8 @@ export function AgentDataSettings({
               {/* Add connection buttons */}
               {!adding && (
                 <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleConnectGoogleSheets}
-                    disabled={disabled}
-                  >
-                    <FileSpreadsheet className="mr-1.5 size-3.5" />
-                    Google Sheets
-                  </Button>
+                  {/* Google Sheets is left out until a sheet can be chosen:
+                      connecting saved no spreadsheet, so nothing arrived. */}
                   <Button
                     variant="outline"
                     size="sm"

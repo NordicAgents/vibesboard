@@ -321,6 +321,7 @@ export default function WhatsAppInboxConversationsPage() {
             <MessageThread
               tenantId={tenantId}
               accountId={selectedAccountId}
+              defaultAgentId={assignedAgentId}
               conversation={selectedConversation}
               messages={messages}
               onMessageSent={handleMessageSent}
