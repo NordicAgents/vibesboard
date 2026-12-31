@@ -24,25 +24,25 @@ const config = [
     },
   },
   ...coreRest,
-  ...tailwind.configs["flat/recommended"],
+  tailwind.configs.recommended,
   prettier,
   {
     settings: {
       tailwindcss: {
-        callees: ["cn", "cva"],
-        // Absolute path: the eslint-plugin-tailwindcss resolver resolves
-        // `tailwindcss` relative to this config's directory. Under bun's
-        // hoisted node_modules (vs pnpm's symlinked layout) a relative base
-        // fails to walk up to the root install, so anchor it explicitly.
-        config: join(__dirname, "tailwind.config.js"),
+        functions: ["cn", "cva"],
+        cssConfigPath: join(__dirname, "../../tailwind.lint.css"),
       },
     },
     rules: {
       "tailwindcss/no-custom-classname": "off",
+      // These fixes can emit utilities or syntax unsupported by Tailwind 3.
+      "tailwindcss/important-modifier-suffix": "off",
+      "tailwindcss/enforces-canonical-classname": "off",
+      "tailwindcss/no-unnecessary-arbitrary-value": "off",
     },
   },
 ];
 
-// eslint-plugin-tailwindcss 3 and the plugins behind eslint-config-next still
+// The plugins behind eslint-config-next still
 // call rule context methods that ESLint 10 removed.
 export default fixupConfigRules(config);

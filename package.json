@@ -40,8 +40,9 @@
     "minio:console": "open http://localhost:9001"
   },
   "devDependencies": {
-    "vitest": "^4.1.12",
-    "@vitest/coverage-v8": "^4.1.12"
+    "@vitest/coverage-v8": "^4.1.12",
+    "tailwindcss": "4",
+    "vitest": "^4.1.12"
   },
   "overrides": {
     "eslint-plugin-react-hooks": "7.0.1",
