@@ -1,16 +1,17 @@
 'use client'
 
 import { LoginForm } from '@/components/login-form'
-import { GoogleLoginButton } from '@/components/google-login-button'
-import { Separator } from '@/components/ui/separator'
+import { CodeForm } from './code-form'
 import { useSearchParams } from 'next/navigation'
 import { getSafeRedirectPath } from '@/lib/redirects'
 
 export function SignInView({
-  googleEnabled,
+  otp,
+  signUp,
   emailDelivery
 }: {
-  googleEnabled: boolean
+  otp: boolean
+  signUp: boolean
   emailDelivery: boolean
 }) {
   const searchParams = useSearchParams()
@@ -25,33 +26,30 @@ export function SignInView({
         {/* Logo / Brand mark */}
         <div className="mb-8 text-center">
           <h1 className="font-sans text-3xl font-medium text-[#222f30] dark:text-[#f5f8f7]">
-            Welcome back
+            {otp
+              ? 'Welcome to Vibesboard'
+              : signUp
+                ? 'Create your account'
+                : 'Welcome back'}
           </h1>
           <p className="mt-2 text-sm text-[#445e5f] dark:text-[#6f7f80]">
-            Sign in to continue to vibesboard
+            {otp
+              ? 'Enter your email to sign in or create an account.'
+              : signUp
+                ? 'Start building with Vibesboard'
+                : 'Sign in to continue to Vibesboard'}
           </p>
         </div>
 
         <div className="rounded-[1.75rem] border border-[#e4e3e3] bg-[#f5f8f7] p-6 shadow-soft dark:border-[#344348] dark:bg-[#192425] sm:p-8">
-          <LoginForm
-            action="sign-in"
-            redirectedFrom={redirectedFrom}
-            emailDelivery={emailDelivery}
-          />
-
-          {googleEnabled && (
-            <>
-              <div className="relative my-6">
-                <Separator className="bg-[#e4e3e3] dark:bg-[#344348]" />
-                <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-[#f5f8f7] px-3 font-mono text-[10px] uppercase tracking-[0.12em] text-[#6f7f80] dark:bg-[#192425] dark:text-[#c9cbbe]">
-                  or continue with
-                </span>
-              </div>
-
-              <div className="flex flex-col gap-3">
-                <GoogleLoginButton redirectedFrom={redirectedFrom} />
-              </div>
-            </>
+          {otp ? (
+            <CodeForm redirect={redirectedFrom ?? '/'} />
+          ) : (
+            <LoginForm
+              action={signUp ? 'sign-up' : 'sign-in'}
+              redirectedFrom={redirectedFrom}
+              emailDelivery={emailDelivery}
+            />
           )}
         </div>
       </div>

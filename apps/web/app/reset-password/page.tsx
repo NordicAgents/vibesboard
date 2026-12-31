@@ -1,7 +1,12 @@
+import { redirect } from 'next/navigation'
+import { authSettings } from '@vibesboard/adapter-better-auth'
+export const dynamic = 'force-dynamic'
 import { Suspense } from 'react'
 import { ResetPasswordForm } from '@/components/reset-password-form'
 
 export default function ResetPasswordPage() {
+  const { mode, provider } = authSettings()
+  if (mode === 'otp' || provider === 'none') redirect('/sign-in')
   return (
     <div className="flex min-h-[calc(100dvh-4rem)] flex-col items-center justify-center bg-[#f7f7f5] px-4 py-8 dark:bg-[#111918] sm:px-6">
       <div className="w-full max-w-[400px] animate-fade-slide-in">

@@ -92,18 +92,8 @@ export function LoginForm({
     return (
       <div {...props} className="space-y-4">
         <p className="text-sm text-[#445e5f] dark:text-[#c9cbbe]">
-          {emailDelivery ? (
-            <>
-              We sent a verification link to <strong>{email}</strong>. Click it
-              to finish creating your account. Check your spam folder too.
-            </>
-          ) : (
-            <>
-              Your account needs verifying, but email is not set up on this
-              server. Ask your administrator for the verification link for{' '}
-              <strong>{email}</strong> (it is printed in the server log).
-            </>
-          )}
+          We sent a verification link to <strong>{email}</strong>. Open it to
+          finish creating your account.
         </p>
         <Button
           variant="outline"
@@ -112,7 +102,7 @@ export function LoginForm({
           disabled={isResending}
         >
           {isResending && <IconSpinner className="animate-spin" />}
-          {emailDelivery ? 'Resend link' : 'Create a new link'}
+          Resend link
         </Button>
       </div>
     )
@@ -157,7 +147,7 @@ export function LoginForm({
               required
               minLength={action === 'sign-up' ? 8 : undefined}
             />
-            {action === 'sign-in' && (
+            {action === 'sign-in' && emailDelivery && (
               <Link
                 href="/forgot-password"
                 className="self-end text-sm font-medium text-accent-orange transition-colors hover:text-accent-warm"
@@ -173,37 +163,44 @@ export function LoginForm({
             {isLoading && <IconSpinner className="animate-spin" />}
             {action === 'sign-in' ? 'Sign In' : 'Create Account'}
           </Button>
-          <p className="text-center text-sm text-[#445e5f] dark:text-[#6f7f80]">
-            {action === 'sign-in' ? (
-              <>
-                Don&apos;t have an account?{' '}
-                <Link
-                  href={
-                    redirectedFrom
-                      ? `/sign-up?redirectedFrom=${encodeURIComponent(redirectedFrom)}`
-                      : '/sign-up'
-                  }
-                  className="font-medium text-accent-orange transition-colors hover:text-accent-warm"
-                >
-                  Sign Up
-                </Link>
-              </>
-            ) : (
-              <>
-                Already have an account?{' '}
-                <Link
-                  href={
-                    redirectedFrom
-                      ? `/sign-in?redirectedFrom=${encodeURIComponent(redirectedFrom)}`
-                      : '/sign-in'
-                  }
-                  className="font-medium text-accent-orange transition-colors hover:text-accent-warm"
-                >
-                  Sign In
-                </Link>
-              </>
-            )}
-          </p>
+          {emailDelivery ? (
+            <p className="text-center text-sm text-[#445e5f] dark:text-[#6f7f80]">
+              {action === 'sign-in' ? (
+                <>
+                  Don&apos;t have an account?{' '}
+                  <Link
+                    href={
+                      redirectedFrom
+                        ? `/sign-up?redirectedFrom=${encodeURIComponent(redirectedFrom)}`
+                        : '/sign-up'
+                    }
+                    className="font-medium text-accent-orange transition-colors hover:text-accent-warm"
+                  >
+                    Sign Up
+                  </Link>
+                </>
+              ) : (
+                <>
+                  Already have an account?{' '}
+                  <Link
+                    href={
+                      redirectedFrom
+                        ? `/sign-in?redirectedFrom=${encodeURIComponent(redirectedFrom)}`
+                        : '/sign-in'
+                    }
+                    className="font-medium text-accent-orange transition-colors hover:text-accent-warm"
+                  >
+                    Sign In
+                  </Link>
+                </>
+              )}
+            </p>
+          ) : (
+            <p className="text-sm">
+              Ask your server administrator to create your account or reset your
+              password.
+            </p>
+          )}
         </div>
       </form>
     </div>

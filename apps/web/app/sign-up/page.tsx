@@ -1,18 +1,13 @@
-import { SignUpView } from '@/components/auth/sign-up-view'
-import {
-  isEmailDeliveryConfigured,
-  isGoogleSignInEnabled
-} from '@/lib/first-run'
-
-// Read the environment per request: one built image serves differently
-// configured deployments.
+import { SignInView } from '@/components/auth/sign-in-view'
+import { authSettings } from '@vibesboard/adapter-better-auth'
 export const dynamic = 'force-dynamic'
-
-export default function SignUpPage() {
+export default function AuthPage() {
+  const { mode, provider } = authSettings()
   return (
-    <SignUpView
-      googleEnabled={isGoogleSignInEnabled(process.env)}
-      emailDelivery={isEmailDeliveryConfigured(process.env)}
+    <SignInView
+      otp={mode === 'otp'}
+      signUp={provider !== 'none'}
+      emailDelivery={provider !== 'none'}
     />
   )
 }
