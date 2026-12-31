@@ -89,6 +89,12 @@ export function AgentChatWithLayout({
     // if it was explicitly opened via the Dashboard button
   }, [activeTab, setAgentSidebarOpen, canEdit])
 
+  // ?edit=1 (from the agent list and the success screen) opens the editor
+  const wantsEditor = searchParams.get('edit') === '1'
+  React.useEffect(() => {
+    if (wantsEditor && canEdit) setAgentSidebarOpen?.(true)
+  }, [wantsEditor, canEdit, setAgentSidebarOpen])
+
   // Collapse main sidebar only on the transition into configure mode
   React.useEffect(() => {
     const isConfiguring = Boolean(agentPageShell?.isSidebarOpen)

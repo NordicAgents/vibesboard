@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
-import { requireTenantAdmin } from '@/lib/auth/route-handler'
+import { isLimitedWorkspace } from '@/lib/platform-mode'
+import { requireTenantManager } from '@/lib/auth/route-handler'
 import { getMigrateDb } from '@vibesboard/adapter-postgres/client'
 import { setMemberRole, removeMember } from '@vibesboard/tenants'
 import { getTenantById } from '@/lib/tenant-context'
@@ -9,9 +10,18 @@ export const runtime = 'nodejs'
 
 type RouteParams = { params: Promise<{ id: string; userId: string }> }
 
+const lastAdmin = () =>
+  NextResponse.json(
+    {
+      error:
+        'A workspace needs at least one admin. Make someone else an admin first.'
+    },
+    { status: 409 }
+  )
+
 export async function PUT(req: Request, { params }: RouteParams) {
   const { id: tenantId, userId } = await params
-  const auth = await requireTenantAdmin(tenantId)
+  const auth = await requireTenantManager(tenantId)
   if (!auth.ok) return auth.response
 
   const isSuperAdminUser = auth.role === 'SUPER_ADMIN'
@@ -35,7 +45,7 @@ export async function PUT(req: Request, { params }: RouteParams) {
   if (!tenant) {
     return NextResponse.json({ error: 'Tenant not found' }, { status: 404 })
   }
-  if (tenant.isPersonal) {
+  if (isLimitedWorkspace(tenant.isPersonal)) {
     return NextResponse.json(
       { error: 'Personal workspaces cannot manage team roles' },
       { status: 403 }
@@ -52,6 +62,7 @@ export async function PUT(req: Request, { params }: RouteParams) {
   }
 
   const result = await setMemberRole(getMigrateDb(), tenantId, userId, role)
+  if (!result.ok && result.code === 'LAST_ADMIN') return lastAdmin()
   if (!result.ok) {
     return NextResponse.json(
       { error: 'User is not a member of this tenant' },
@@ -63,7 +74,7 @@ export async function PUT(req: Request, { params }: RouteParams) {
 
 export async function DELETE(req: Request, { params }: RouteParams) {
   const { id: tenantId, userId } = await params
-  const auth = await requireTenantAdmin(tenantId)
+  const auth = await requireTenantManager(tenantId)
   if (!auth.ok) return auth.response
 
   const isSuperAdminUser = auth.role === 'SUPER_ADMIN'
@@ -78,7 +89,7 @@ export async function DELETE(req: Request, { params }: RouteParams) {
   if (!tenant) {
     return NextResponse.json({ error: 'Tenant not found' }, { status: 404 })
   }
-  if (tenant.isPersonal) {
+  if (isLimitedWorkspace(tenant.isPersonal)) {
     return NextResponse.json(
       { error: 'Personal workspaces cannot manage team membership' },
       { status: 403 }
@@ -95,6 +106,7 @@ export async function DELETE(req: Request, { params }: RouteParams) {
   }
 
   const result = await removeMember(getMigrateDb(), tenantId, userId)
+  if (!result.ok && result.code === 'LAST_ADMIN') return lastAdmin()
   if (!result.ok) {
     return NextResponse.json(
       { error: 'User is not a member of this tenant' },

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { isMultiTenant } from '@/lib/platform-mode'
 import { requireAuth } from '@/lib/auth/route-handler'
 import { getMigrateDb } from '@vibesboard/adapter-postgres/client'
 import { createTeamWorkspace, MAX_TEAM_WORKSPACES } from '@vibesboard/tenants'
@@ -7,6 +8,7 @@ import {
   validateTenantName,
   generateSlug
 } from '@/lib/validations'
+import { trackActivity } from '@/lib/activity'
 
 export const runtime = 'nodejs'
 
@@ -17,6 +19,10 @@ export const runtime = 'nodejs'
 export async function POST(request: Request) {
   const auth = await requireAuth()
   if (!auth.ok) return auth.response
+
+  if (!isMultiTenant()) {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  }
 
   const body = await request.json()
   const { name, slug: providedSlug } = body as { name: string; slug?: string }
@@ -61,6 +67,12 @@ export async function POST(request: Request) {
       { status: 409 }
     )
   }
+
+  await trackActivity({
+    action: 'workspace.created',
+    userId: auth.user.id,
+    tenantId: result.tenant.id
+  })
 
   return NextResponse.json({ tenant: result.tenant }, { status: 201 })
 }

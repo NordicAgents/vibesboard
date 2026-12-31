@@ -1,8 +1,10 @@
+import { isLimitedWorkspace } from '@/lib/platform-mode'
 import { NextResponse } from 'next/server'
 import { requireAuth, requireTenantAdmin } from '@/lib/auth/route-handler'
 import { toggleFeature, getTenantFeatures } from '@vibesboard/policy/features'
 import { isSuperAdmin, isTenantAdmin } from '@vibesboard/policy/permissions'
 import { getTenantById } from '@/lib/tenant-context'
+import { trackActivity } from '@/lib/activity'
 
 export const runtime = 'nodejs'
 
@@ -58,7 +60,7 @@ export async function PUT(req: Request, { params }: RouteParams) {
     return NextResponse.json({ error: 'Tenant not found' }, { status: 404 })
   }
 
-  if (tenant.isPersonal && !isSuperAdminUser) {
+  if (isLimitedWorkspace(tenant.isPersonal) && !isSuperAdminUser) {
     return NextResponse.json(
       { error: 'Features cannot be changed for personal workspaces' },
       { status: 403 }
@@ -83,6 +85,13 @@ export async function PUT(req: Request, { params }: RouteParams) {
       { status: 500 }
     )
   }
+
+  await trackActivity({
+    action: is_enabled ? 'feature.enabled' : 'feature.disabled',
+    userId,
+    tenantId,
+    detail: result.name
+  })
 
   return NextResponse.json({ success: true })
 }

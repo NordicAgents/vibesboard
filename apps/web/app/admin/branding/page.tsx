@@ -19,6 +19,8 @@ import { Loader2 } from 'lucide-react'
 export default function PlatformBrandingPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
+  // Saving over branding we could not read would overwrite it with defaults.
+  const [loadFailed, setLoadFailed] = useState(false)
   const [logoUrl, setLogoUrl] = useState('')
   const [primaryColor, setPrimaryColor] = useState('#000000')
   const [secondaryColor, setSecondaryColor] = useState('#ffffff')
@@ -31,7 +33,8 @@ export default function PlatformBrandingPage() {
     try {
       setIsLoading(true)
       const response = await fetch('/api/admin/platform-branding')
-      if (response.ok) {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      {
         const data = await response.json()
         if (data.branding) {
           setLogoUrl(data.branding.logoUrl || '')
@@ -41,6 +44,7 @@ export default function PlatformBrandingPage() {
       }
     } catch (error) {
       console.error('Error fetching platform branding:', error)
+      setLoadFailed(true)
       toast.error('Failed to load platform branding')
     } finally {
       setIsLoading(false)
@@ -78,6 +82,20 @@ export default function PlatformBrandingPage() {
     return (
       <div className="flex items-center justify-center py-12">
         <Loader2 className="size-8 animate-spin text-muted-foreground" />
+      </div>
+    )
+  }
+
+  if (loadFailed) {
+    return (
+      <div className="rounded-lg border p-6 text-sm">
+        <p className="mb-3">
+          Couldn&apos;t load the platform branding, so editing is off to avoid
+          overwriting it.
+        </p>
+        <Button variant="outline" onClick={() => window.location.reload()}>
+          Try again
+        </Button>
       </div>
     )
   }

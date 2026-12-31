@@ -441,3 +441,22 @@ describe('getInvitationByToken / getInvitationTenant / cancelInvitation', () => 
     })
   })
 })
+
+describe('re-inviting', () => {
+  it('is allowed once the earlier invitation has expired', async () => {
+    await withTestDb(async ({ adminDb }) => {
+      const { ownerId, tenantId } = await seedTenantAndUser(adminDb)
+      const invite = (token: string, days: number) =>
+        createInvitation(adminDb, {
+          tenantId,
+          email: 'late@acme.test',
+          role: 'MEMBER',
+          token,
+          createdBy: ownerId,
+          expiresAt: new Date(Date.now() + days * 86_400_000),
+        })
+      expect((await invite('old-token', -1)).ok).toBe(true)
+      expect((await invite('new-token', 7)).ok).toBe(true)
+    })
+  })
+})

@@ -186,6 +186,9 @@ jobs:
             MOBILE_PUSH_ENABLED=${{ vars.MOBILE_PUSH_ENABLED == 'true' && 'true' || 'false' }}
             NOTIFICATION_EMAIL_FROM=${{ vars.NOTIFICATION_EMAIL_FROM }}
             MONTHLY_MESSAGE_LIMIT=${{ vars.MONTHLY_MESSAGE_LIMIT }}
+            VIBESBOARD_MULTI_TENANT=true
+            ${{ vars.OPERATOR_HOSTED_NAME && format('OPERATOR_HOSTED_NAME={0}', vars.OPERATOR_HOSTED_NAME) || '' }}
+            ${{ vars.OPERATOR_HOSTED_URL && format('OPERATOR_HOSTED_URL={0}', vars.OPERATOR_HOSTED_URL) || '' }}
             ${{ (github.ref_name == 'dev' || github.ref_name == 'main') && 'S3_ENDPOINT=https://storage.googleapis.com' || '' }}
             ${{ (github.ref_name == 'dev' || github.ref_name == 'main') && 'S3_REGION=us-east-1' || '' }}
             S3_BUCKET=${{ github.ref_name == 'main' && vars.PROD_S3_BUCKET || (github.ref_name == 'dev' && vars.STAGING_S3_BUCKET) || '' }}

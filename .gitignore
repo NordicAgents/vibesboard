@@ -91,6 +91,7 @@ apps/web/public/uploads/
 .playwright-mcp/
 playwright-report/
 playwright-report-local/
+playwright-report-selfhost/
 test-results/
 apps/web/e2e/.auth/
 

@@ -21,7 +21,7 @@ export function LandingDeploy() {
   return (
     <LandingSection
       id="deploy"
-      label="[06] Deploy"
+      label="Deploy"
       heading={LANDING_DEPLOY_HEADING}
       description={LANDING_DEPLOY_BODY}
       contentClassName={cn(

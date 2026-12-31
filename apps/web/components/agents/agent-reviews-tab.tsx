@@ -62,7 +62,7 @@ export function AgentReviewsTab({
                 disabled={saving || !canEdit}
               />
               <p className="text-xs text-muted-foreground">
-                Override the tenant Place ID for this agent.
+                Override the workspace Place ID for this agent.
               </p>
             </div>
           )}

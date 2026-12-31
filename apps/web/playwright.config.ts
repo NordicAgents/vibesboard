@@ -36,6 +36,7 @@ const appEnv: Record<string, string> = {
   OPENAI_API_KEY: 'sk-e2e-stub',
   E2E_FORCE_PLATFORM_LLM: 'true',
   SMOKE_TEST_SECRET,
+  VIBESBOARD_MULTI_TENANT: 'true',
   // S3 / MinIO (file upload flows)
   S3_ENDPOINT: process.env.S3_ENDPOINT ?? 'http://localhost:9000',
   S3_REGION: process.env.S3_REGION ?? 'us-east-1',
@@ -57,7 +58,7 @@ export default defineConfig({
   // it needs an outsider + superadmin cookie jar that this config's
   // global-setup does not seed. It is excluded here, not excluded from CI:
   // ci-e2e.yml runs it as a separate step via its own config.
-  testIgnore: '**/local/**',
+  testIgnore: ['**/local/**', '**/selfhost/**'],
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,

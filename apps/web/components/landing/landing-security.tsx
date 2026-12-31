@@ -14,7 +14,7 @@ export function LandingSecurity() {
   return (
     <LandingSection
       id="security"
-      label="[07] Security"
+      label="Security"
       heading={LANDING_SECURITY_HEADING}
       contentClassName="grid gap-6 sm:grid-cols-2"
     >

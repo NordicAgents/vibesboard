@@ -93,12 +93,17 @@ export function DataTable<T extends Record<string, any>>({
   const paginatedData = React.useMemo(() => {
     if (!pagination) return sortedData
 
-    const start = (currentPage - 1) * pageSize
-    const end = start + pageSize
-    return sortedData.slice(start, end)
+    // A filter outside the table can shrink the list under the current page.
+    const last = Math.max(1, Math.ceil(sortedData.length / pageSize))
+    const start = (Math.min(currentPage, last) - 1) * pageSize
+    return sortedData.slice(start, start + pageSize)
   }, [sortedData, currentPage, pageSize, pagination])
 
   const totalPages = Math.ceil(sortedData.length / pageSize)
+
+  React.useEffect(() => {
+    if (totalPages > 0 && currentPage > totalPages) setCurrentPage(totalPages)
+  }, [currentPage, totalPages])
 
   const handleSort = (key: string) => {
     if (sortKey === key) {

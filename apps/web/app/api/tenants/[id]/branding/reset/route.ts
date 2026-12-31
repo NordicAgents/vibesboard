@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server'
-import { requireTenantAdmin } from '@/lib/auth/route-handler'
+import { isLimitedWorkspace } from '@/lib/platform-mode'
+import { requireTenantManager } from '@/lib/auth/route-handler'
 import { getMigrateDb } from '@vibesboard/adapter-postgres/client'
 import { upsertTenantBranding } from '@vibesboard/tenants'
 import { getTenantById } from '@/lib/tenant-context'
 import { isFeatureEnabled } from '@vibesboard/policy/features'
 import { getBaseBranding } from '@/lib/base-branding'
+import { trackActivity } from '@/lib/activity'
 
 export const runtime = 'nodejs'
 
@@ -21,7 +23,7 @@ type RouteParams = {
 export async function POST(req: Request, { params }: RouteParams) {
   const { id: tenantId } = await params
 
-  const auth = await requireTenantAdmin(tenantId)
+  const auth = await requireTenantManager(tenantId)
   if (!auth.ok) return auth.response
 
   // Block for personal workspaces
@@ -29,7 +31,7 @@ export async function POST(req: Request, { params }: RouteParams) {
   if (!tenant) {
     return NextResponse.json({ error: 'Tenant not found' }, { status: 404 })
   }
-  if (tenant.isPersonal) {
+  if (isLimitedWorkspace(tenant.isPersonal)) {
     return NextResponse.json(
       { error: 'Branding is not configurable for personal workspaces' },
       { status: 403 }
@@ -58,6 +60,13 @@ export async function POST(req: Request, { params }: RouteParams) {
     secondaryColor: baseBranding.secondaryColor,
     logoUrl: baseBranding.logoUrl || null,
     overrides: []
+  })
+
+  await trackActivity({
+    action: 'branding.updated',
+    userId: auth.user.id,
+    tenantId,
+    detail: 'reset'
   })
 
   return NextResponse.json({

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { randomBytes } from 'node:crypto'
+import { RESERVED_SLUGS } from '@vibesboard/adapter-postgres/reserved-slugs'
 
 // Better Auth's session cookie. On secure (HTTPS) connections it is prefixed
 // with `__Secure-`; on plain http (local dev) it is not. Check both so the
@@ -9,29 +10,6 @@ const SESSION_COOKIE_NAMES = [
   '__Secure-better-auth.session_token',
   'better-auth.session_token'
 ] as const
-
-// Reserved slugs that cannot be tenant slugs (match app routes)
-const RESERVED_SLUGS = new Set([
-  'admin',
-  'agents',
-  'api',
-  'chat',
-  'docs',
-  'invite',
-  'landing',
-  'privacy-policy',
-  'settings',
-  'share',
-  'sign-in',
-  'sign-up',
-  'terms-of-service',
-  'whatsapp-inbox',
-  'instagram-inbox',
-  'widget',
-  'pricing',
-  '_next',
-  'public'
-])
 
 export function buildContentSecurityPolicy(
   nonce: string,

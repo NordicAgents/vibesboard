@@ -96,6 +96,9 @@ const appEnv: Record<string, string> = {
   OPENAI_MODEL: 'gpt-4o',
   E2E_FORCE_PLATFORM_LLM: 'true',
   SMOKE_TEST_SECRET,
+  VIBESBOARD_MULTI_TENANT: 'true',
+  // Never send real mail from a test run, whatever .env.local holds.
+  RESEND_API_KEY: '',
   // S3 / MinIO
   S3_ENDPOINT,
   S3_REGION: 'us-east-1',

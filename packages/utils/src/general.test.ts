@@ -27,11 +27,12 @@ describe('slugify', () => {
     expect(slugify('foo_bar')).toBe('foo-bar')
   })
 
-  it('does NOT strip accents (\\w is ASCII-only here, so accented letters are removed)', () => {
-    // This documents the real behavior: the regex [^\w\s-] removes accented
-    // characters because \w does not match them. slugify is NOT diacritic-aware.
-    expect(slugify('Crème Brûlée')).toBe('crme-brle')
-    expect(slugify('café')).toBe('caf')
+  it('keeps the letters of accented names', () => {
+    expect(slugify('Crème Brûlée')).toBe('creme-brulee')
+    expect(slugify('café')).toBe('cafe')
+    expect(slugify('Blåbär Søstrene Æble Straße')).toBe(
+      'blabar-sostrene-aeble-strasse'
+    )
   })
 
   it('returns empty string for input with no word characters', () => {

@@ -7,6 +7,8 @@ import { TailwindIndicator } from '@/components/tailwind-indicator'
 import { Providers } from '@/components/providers'
 import { Header } from '@/components/header'
 import { AppToaster } from '@/components/toaster'
+import { ActivityBeacon } from '@/components/activity-beacon'
+import { isMultiTenant } from '@/lib/platform-mode'
 import { auth } from '@/auth'
 import { resolveAppUrl } from '@/lib/app-url'
 import { getActiveTenantTheme } from '@/lib/tenant-theme'
@@ -66,6 +68,7 @@ export default async function RootLayout({ children }: RootLayoutProps) {
         data-tenant-id={tenantTheme?.tenantId}
       >
         <AppToaster />
+        {session?.user && isMultiTenant() && <ActivityBeacon />}
         <Providers attribute="class" defaultTheme="system" enableSystem>
           <div className="flex h-dvh flex-col overflow-hidden">
             <AppHeaderController>

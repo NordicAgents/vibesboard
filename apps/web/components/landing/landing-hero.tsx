@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button'
 import { LANDING_MEDIA_AGENT_CREATOR } from '@/lib/landing-media'
 import {
   LANDING_HERO_BADGES,
-  LANDING_HERO_COMMAND,
   LANDING_HERO_HEADING_HIGHLIGHT,
   LANDING_HERO_HEADING_LEAD,
   LANDING_HERO_PRIMARY_CTA,
@@ -19,7 +18,6 @@ import {
 
 import { BrowserFrame } from './landing-section'
 import { LandingMedia } from './landing-media'
-import { TerminalBlock } from './terminal-block'
 
 const ease = [0.21, 0.47, 0.32, 0.98] as const
 
@@ -29,7 +27,7 @@ const rise = (delay: number) => ({
   transition: { duration: 0.7, delay, ease }
 })
 
-export function LandingHero() {
+export function LandingHero({ tryUrl = '' }: { tryUrl?: string }) {
   return (
     <section className="relative overflow-hidden px-4 pb-16 pt-28 sm:px-6 sm:pb-20 sm:pt-32 lg:pb-24 lg:pt-40">
       {/* Aurora wash behind the headline, matching the brand media below it. */}
@@ -43,87 +41,96 @@ export function LandingHero() {
       />
 
       <div className="container relative mx-auto">
-        {/* min-w-0 on the columns: without it a grid item's automatic minimum
-            size is its min-content width, and the clone URL in the terminal
-            pushes the whole column past the viewport on phones. */}
-        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-16">
-          <div className="min-w-0">
-            <motion.div
-              {...rise(0)}
-              className="flex flex-wrap items-center gap-2"
-            >
-              {LANDING_HERO_BADGES.map((badge, index) => (
-                <span
-                  key={badge}
-                  className={cn(
-                    'rounded-full border border-white/10 bg-white/5 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground',
-                    index > 0 && 'hidden sm:inline-flex'
-                  )}
-                >
-                  {badge}
-                </span>
-              ))}
-            </motion.div>
-
-            <motion.h1
-              {...rise(0.08)}
-              className="mt-6 font-switzer text-4xl font-bold leading-[1.02] tracking-[-0.03em] text-foreground sm:text-5xl xl:text-6xl"
-            >
-              {LANDING_HERO_HEADING_LEAD}{' '}
-              <span className="text-primary">
-                {LANDING_HERO_HEADING_HIGHLIGHT}
-              </span>
-            </motion.h1>
-
-            <motion.p
-              {...rise(0.16)}
-              className="mt-6 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg"
-            >
-              {LANDING_HERO_SUBHEADING}
-            </motion.p>
-
-            <motion.div
-              {...rise(0.24)}
-              className="mt-8 flex flex-wrap items-center gap-3"
-            >
-              <Button size="lg" className="sm:hidden" asChild>
-                <Link href={LANDING_HERO_SECONDARY_CTA.href}>
-                  {LANDING_HERO_SECONDARY_CTA.label}
-                  <ArrowRight className="size-4" aria-hidden />
-                </Link>
-              </Button>
-              <Button size="lg" className="hidden sm:inline-flex" asChild>
-                <Link href={LANDING_HERO_PRIMARY_CTA.href}>
-                  {LANDING_HERO_PRIMARY_CTA.label}
-                  <ArrowRight className="size-4" aria-hidden />
-                </Link>
-              </Button>
-              <Button
-                size="lg"
-                variant="outline"
-                className="hidden sm:inline-flex"
-                asChild
+        <div className="mx-auto flex max-w-3xl flex-col items-center text-center">
+          <motion.div
+            {...rise(0)}
+            className="flex flex-wrap items-center justify-center gap-2"
+          >
+            {LANDING_HERO_BADGES.map((badge, index) => (
+              <span
+                key={badge}
+                className={cn(
+                  'rounded-full border border-white/10 bg-white/5 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground',
+                  index > 0 && 'hidden sm:inline-flex'
+                )}
               >
-                <Link
-                  href={LANDING_HERO_SECONDARY_CTA.href}
-                  target={
-                    LANDING_HERO_SECONDARY_CTA.external ? '_blank' : undefined
-                  }
-                  rel={
-                    LANDING_HERO_SECONDARY_CTA.external
-                      ? 'noopener noreferrer'
-                      : undefined
-                  }
-                >
-                  {LANDING_HERO_SECONDARY_CTA.label}
-                  <ArrowUpRight className="size-4" aria-hidden />
-                </Link>
-              </Button>
-            </motion.div>
-          </div>
+                {badge}
+              </span>
+            ))}
+          </motion.div>
 
-          <motion.div {...rise(0.32)} className="hidden min-w-0 md:block">
-            <TerminalBlock command={LANDING_HERO_COMMAND} />
+          <motion.h1
+            {...rise(0.08)}
+            className="mt-6 font-switzer text-4xl font-bold leading-[1.02] tracking-[-0.03em] text-foreground sm:text-5xl xl:text-6xl"
+          >
+            {LANDING_HERO_HEADING_LEAD}{' '}
+            <span className="text-primary">
+              {LANDING_HERO_HEADING_HIGHLIGHT}
+            </span>
+          </motion.h1>
+
+          <motion.p
+            {...rise(0.16)}
+            className="mt-6 max-w-xl text-balance text-base leading-relaxed text-muted-foreground sm:text-lg"
+          >
+            {LANDING_HERO_SUBHEADING}
+          </motion.p>
+
+          <motion.div
+            {...rise(0.24)}
+            className="mt-8 flex flex-wrap items-center justify-center gap-3"
+          >
+            {tryUrl ? (
+              <>
+                <Button size="lg" asChild>
+                  <Link href={tryUrl}>
+                    Try it free
+                    <ArrowRight className="size-4" aria-hidden />
+                  </Link>
+                </Button>
+                <Button size="lg" variant="outline" asChild>
+                  <Link href={LANDING_HERO_PRIMARY_CTA.href}>
+                    {LANDING_HERO_PRIMARY_CTA.label}
+                  </Link>
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button size="lg" className="sm:hidden" asChild>
+                  <Link href={LANDING_HERO_SECONDARY_CTA.href}>
+                    {LANDING_HERO_SECONDARY_CTA.label}
+                    <ArrowRight className="size-4" aria-hidden />
+                  </Link>
+                </Button>
+                <Button size="lg" className="hidden sm:inline-flex" asChild>
+                  <Link href={LANDING_HERO_PRIMARY_CTA.href}>
+                    {LANDING_HERO_PRIMARY_CTA.label}
+                    <ArrowRight className="size-4" aria-hidden />
+                  </Link>
+                </Button>
+              </>
+            )}
+            <Button
+              size="lg"
+              variant="outline"
+              className="hidden sm:inline-flex"
+              asChild
+            >
+              <Link
+                href={LANDING_HERO_SECONDARY_CTA.href}
+                target={
+                  LANDING_HERO_SECONDARY_CTA.external ? '_blank' : undefined
+                }
+                rel={
+                  LANDING_HERO_SECONDARY_CTA.external
+                    ? 'noopener noreferrer'
+                    : undefined
+                }
+              >
+                {LANDING_HERO_SECONDARY_CTA.label}
+                <ArrowUpRight className="size-4" aria-hidden />
+              </Link>
+            </Button>
           </motion.div>
         </div>
 

@@ -3,6 +3,7 @@ import { requireAuth } from '@/lib/auth/route-handler'
 import { isFeatureEnabled } from '@vibesboard/policy/features'
 import { getActiveTenant } from '@/lib/tenant-context'
 import { connectOAuthAccount } from '@vibesboard/channel-whatsapp/accounts'
+import { trackActivity } from '@/lib/activity'
 
 export const runtime = 'nodejs'
 
@@ -46,6 +47,13 @@ export async function POST(request: NextRequest) {
       tenantId,
       code,
       userId: authResult.user.id
+    })
+
+    await trackActivity({
+      action: 'channel.connected',
+      userId: authResult.user.id,
+      tenantId,
+      detail: 'whatsapp'
     })
 
     const { accessToken, ...safeAccount } = account

@@ -1,26 +1,33 @@
 import * as React from 'react'
-import { redirect } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import { auth } from '@/auth'
+import { isMultiTenant } from '@/lib/platform-mode'
 import { isSuperAdmin } from '@vibesboard/policy/permissions'
 import { cn } from '@vibesboard/utils'
 import {
+  Activity,
   Building2,
   FileText,
   Palette,
   ShieldCheck,
-  ArrowLeft
+  ArrowLeft,
+  Users
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { AdminMobileSidebar, type NavItem } from './admin-mobile-sidebar'
 
 const iconMap: Record<string, LucideIcon> = {
+  Activity,
   Building2,
   FileText,
-  Palette
+  Palette,
+  Users
 }
 
 const navItems: NavItem[] = [
+  { href: '/admin/activity', iconName: 'Activity', label: 'Activity' },
+  { href: '/admin/users', iconName: 'Users', label: 'Users' },
   { href: '/admin/tenants', iconName: 'Building2', label: 'Tenants' },
   { href: '/admin/branding', iconName: 'Palette', label: 'Branding' },
   { href: '/admin/files', iconName: 'FileText', label: 'File Processing' }
@@ -31,6 +38,10 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode
 }) {
+  if (!isMultiTenant()) {
+    notFound()
+  }
+
   const session = await auth()
 
   if (!session?.user) {

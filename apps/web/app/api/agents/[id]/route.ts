@@ -17,6 +17,7 @@ import { assertSafeCallbackUrl } from '@vibesboard/agents/webhook-utils'
 import { getFilesForAgent } from '@vibesboard/ai/files-store'
 import { deleteFileEmbeddings } from '@vibesboard/ai/rag-store'
 import { toPublicAgentResponse } from '@/lib/public-agent'
+import { trackActivity } from '@/lib/activity'
 
 export const runtime = 'nodejs'
 
@@ -227,6 +228,12 @@ export async function PATCH(
     )
   }
 
+  await trackActivity({
+    action: 'agent.updated',
+    userId: authResult.user.id,
+    tenantId: agent.tenantId
+  })
+
   const updated = await getAgentById(id)
   if (!updated) {
     return NextResponse.json(
@@ -303,6 +310,12 @@ export async function DELETE(
         )
       )
   )
+
+  await trackActivity({
+    action: 'agent.deleted',
+    userId: authResult.user.id,
+    tenantId: agent.tenantId
+  })
 
   return new NextResponse(null, { status: 204 })
 }

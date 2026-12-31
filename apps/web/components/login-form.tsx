@@ -14,12 +14,15 @@ import { useRouter } from 'next/navigation'
 interface LoginFormProps extends React.ComponentPropsWithoutRef<'div'> {
   action: 'sign-in' | 'sign-up'
   redirectedFrom?: string
+  /** False when the server has no email provider configured. */
+  emailDelivery?: boolean
 }
 
 export function LoginForm({
   className,
   action = 'sign-in',
   redirectedFrom,
+  emailDelivery = true,
   ...props
 }: LoginFormProps) {
   const [isLoading, setIsLoading] = React.useState(false)
@@ -27,6 +30,7 @@ export function LoginForm({
   const [email, setEmail] = React.useState('')
   const [password, setPassword] = React.useState('')
   const [needsVerify, setNeedsVerify] = React.useState(false)
+  const [isResending, setIsResending] = React.useState(false)
   const router = useRouter()
 
   const callbackURL = redirectedFrom ?? '/'
@@ -68,13 +72,48 @@ export function LoginForm({
     }
   }
 
+  const handleResend = async () => {
+    setIsResending(true)
+    try {
+      const { error } = await authClient.sendVerificationEmail({
+        email,
+        callbackURL
+      })
+      if (error) toast.error(error.message ?? 'Could not resend the link')
+      else toast.success('Verification link sent again')
+    } catch {
+      toast.error('Could not resend the link')
+    } finally {
+      setIsResending(false)
+    }
+  }
+
   if (needsVerify) {
     return (
-      <div {...props}>
-        <p className="text-sm text-[#445e5f] dark:text-[#6f7f80]">
-          We sent a verification link to <strong>{email}</strong>. Click it to
-          finish creating your account.
+      <div {...props} className="space-y-4">
+        <p className="text-sm text-[#445e5f] dark:text-[#c9cbbe]">
+          {emailDelivery ? (
+            <>
+              We sent a verification link to <strong>{email}</strong>. Click it
+              to finish creating your account. Check your spam folder too.
+            </>
+          ) : (
+            <>
+              Your account needs verifying, but email is not set up on this
+              server. Ask your administrator for the verification link for{' '}
+              <strong>{email}</strong> (it is printed in the server log).
+            </>
+          )}
         </p>
+        <Button
+          variant="outline"
+          className="w-full"
+          onClick={handleResend}
+          disabled={isResending}
+        >
+          {isResending && <IconSpinner className="animate-spin" />}
+          {emailDelivery ? 'Resend link' : 'Create a new link'}
+        </Button>
       </div>
     )
   }

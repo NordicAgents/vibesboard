@@ -4,6 +4,7 @@ import { motion } from 'framer-motion'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { IconCheck } from '@/components/ui/icons'
+import { AgentTestButton } from '@/components/agents/agent-test-button'
 import { Share2, Settings2 } from 'lucide-react'
 
 interface AgentCreationSuccessProps {
@@ -52,7 +53,7 @@ export function AgentCreationSuccess({
             <span className="font-medium text-[#222f30] dark:text-[#f5f8f7]">
               {agentName}
             </span>{' '}
-            has been created. What would you like to do next?
+            has been created. Try it first, then share it.
           </p>
         </motion.div>
 
@@ -62,6 +63,7 @@ export function AgentCreationSuccess({
           transition={{ delay: 0.35, duration: 0.4 }}
           className="flex w-full flex-col gap-2.5"
         >
+          <AgentTestButton agentId={agentId} className="w-full" />
           <div className="flex gap-2">
             <Button
               variant="secondary"
@@ -73,11 +75,11 @@ export function AgentCreationSuccess({
             </Button>
             <Button
               variant="secondary"
-              onClick={() => navigate(`/agents/${agentId}?tab=setup`)}
+              onClick={() => navigate(`/agents/${agentId}?edit=1`)}
               className="flex-1 gap-2"
             >
               <Settings2 className="size-4" />
-              Configure
+              Edit
             </Button>
           </div>
         </motion.div>

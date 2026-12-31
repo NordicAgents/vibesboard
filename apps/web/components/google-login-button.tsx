@@ -1,6 +1,7 @@
 'use client'
 
 import * as React from 'react'
+import { toast } from 'react-hot-toast'
 import { authClient } from '@/lib/auth-client'
 
 import { cn } from '@vibesboard/utils'
@@ -28,8 +29,16 @@ export function GoogleLoginButton({
       onClick={async () => {
         setIsLoading(true)
         try {
-          await authClient.signIn.social({ provider: 'google', callbackURL })
-        } catch (err: any) {
+          const { error } = await authClient.signIn.social({
+            provider: 'google',
+            callbackURL
+          })
+          if (error) {
+            toast.error(error.message ?? 'Google sign-in is not available.')
+            setIsLoading(false)
+          }
+        } catch {
+          toast.error('Google sign-in failed. Please try again.')
           setIsLoading(false)
         }
       }}

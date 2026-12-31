@@ -1,4 +1,5 @@
 import 'server-only'
+import { isMultiTenant } from '@/lib/platform-mode'
 import { NextResponse } from 'next/server'
 import { eq, and } from 'drizzle-orm'
 import { auth, type SessionUser } from '../auth'
@@ -75,11 +76,35 @@ export async function requireTenantAdmin(
   return result
 }
 
+/**
+ * A workspace admin, or — on a shared platform — the super admin managing that
+ * workspace from /admin without being a member of it. Only for the team and
+ * branding actions the admin panel offers, never for conversations or content.
+ */
+export async function requireTenantManager(
+  tenantId: string
+): ReturnType<typeof requireTenantAdmin> {
+  if (isMultiTenant()) {
+    const platform = await requireSuperAdmin()
+    if (platform.ok) {
+      return { ok: true, user: platform.user, role: 'SUPER_ADMIN' }
+    }
+  }
+  return requireTenantAdmin(tenantId)
+}
+
 export async function requireSuperAdmin(): Promise<
   { ok: true; user: SessionUser } | { ok: false; response: NextResponse }
 > {
   const a = await requireAuth()
   if (!a.ok) return a
+
+  if (!isMultiTenant()) {
+    return {
+      ok: false,
+      response: new NextResponse('Not found', { status: 404 })
+    }
+  }
 
   const rows = await withTenant(
     { tenantId: '', userId: a.user.id, isSuperAdmin: false },

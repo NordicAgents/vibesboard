@@ -96,6 +96,55 @@ export const AGENT_TEMPLATES: AgentTemplate[] = [
         }
       ]
     }
+  },
+  {
+    id: 'cafe-restaurant',
+    name: 'Café or Restaurant',
+    description: 'Opening hours, menu and table requests',
+    icon: 'HelpCircle',
+    defaults: {
+      instructions:
+        'You help guests of our café or restaurant. Answer questions about opening hours, location, the menu and allergens, using only what you have been told. If you are not sure, especially about allergens, say so and ask the guest to check with the staff.',
+      greetingText: 'Hi! Ask me about our menu or opening hours.',
+      mode: 'provider',
+      quickSuggestionsMode: 'smart'
+    }
+  },
+  {
+    id: 'salon-clinic',
+    name: 'Salon or Clinic',
+    description: 'Take appointment requests',
+    icon: 'CalendarDays',
+    defaults: {
+      instructions:
+        'You take appointment requests for our salon or clinic. Ask for the name, phone number, service wanted and preferred time, one question at a time. Say that the team will confirm the appointment. Do not give medical advice.',
+      greetingText: 'Hi! Would you like to request an appointment?',
+      mode: 'collector',
+      quickSuggestionsMode: 'smart',
+      collectionFields: [
+        { label: 'Name', type: 'text', required: true, order: 0 },
+        { label: 'Phone', type: 'phone', required: true, order: 1 },
+        { label: 'Service', type: 'text', required: true, order: 2 },
+        { label: 'Preferred time', type: 'text', required: true, order: 3 }
+      ]
+    }
+  },
+  {
+    id: 'feedback',
+    name: 'Customer Feedback',
+    description: 'Ask visitors how their experience was',
+    icon: 'UserPlus',
+    defaults: {
+      instructions:
+        'You collect feedback from our customers. Ask how their experience was and what we could improve. Be warm, brief and never argue with the feedback.',
+      greetingText: 'Hi! How was your experience with us?',
+      mode: 'collector',
+      quickSuggestionsMode: 'smart',
+      collectionFields: [
+        { label: 'Feedback', type: 'long_text', required: true, order: 0 },
+        { label: 'Email', type: 'email', required: false, order: 1 }
+      ]
+    }
   }
 ]
 

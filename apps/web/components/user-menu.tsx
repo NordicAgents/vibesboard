@@ -71,7 +71,7 @@ export function UserMenu({
                 href="/settings/tenant"
                 className="cursor-pointer rounded-lg px-3 py-2 text-sm text-[#445e5f] hover:bg-[#e6ede6] hover:text-[#222f30] focus:bg-[#e6ede6] focus:text-[#222f30] dark:text-[#6f7f80] dark:hover:bg-[#344348] dark:hover:text-[#f5f8f7] dark:focus:bg-[#344348] dark:focus:text-[#f5f8f7]"
               >
-                Tenant Settings
+                Workspace settings
               </Link>
             </DropdownMenuItem>
           )}

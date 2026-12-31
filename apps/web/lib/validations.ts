@@ -1,3 +1,6 @@
+import { RESERVED_SLUGS } from '@vibesboard/adapter-postgres/reserved-slugs'
+import { foldAccents } from '@vibesboard/utils'
+
 /**
  * Validation utilities for multi-tenant system
  */
@@ -14,7 +17,7 @@ export function validateTenantSlug(slug: string): boolean {
   }
 
   const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
-  return slugRegex.test(slug)
+  return slugRegex.test(slug) && !RESERVED_SLUGS.has(slug)
 }
 
 /**
@@ -72,9 +75,7 @@ export function validateEmail(email: string): boolean {
  * Generate slug from name
  */
 export function generateSlug(name: string): string {
-  return name
-    .toLowerCase()
-    .trim()
+  return foldAccents(name.toLowerCase().trim())
     .replace(/[^\w\s-]/g, '') // Remove special characters
     .replace(/\s+/g, '-') // Replace spaces with hyphens
     .replace(/-+/g, '-') // Replace multiple hyphens with single hyphen

@@ -21,18 +21,21 @@ const README = readFileSync(
 describe('landing hero copy', () => {
   it('leads with a concise promise, not with a mood', () => {
     const heading = `${LANDING_HERO_HEADING_LEAD} ${LANDING_HERO_HEADING_HIGHLIGHT}`
-    expect(heading).toBe('Know the real vibe of your customers.')
+    expect(heading).toBe('AI agents that answer and collect, anywhere.')
     expect(heading).not.toMatch(/vibing with people/i)
   })
 
-  it('makes ownership and business scalability explicit', () => {
+  it('says what the product does and where it goes', () => {
     expect(LANDING_HERO_SUBHEADING).toBe(
-      'Your own agentic platform to build, deploy, and scale agents that vibe with people.'
+      'Create an agent for your business in minutes, then share it as a link or QR code, or put it on your website, WhatsApp or Instagram.'
     )
   })
 
-  it('badges the two facts a self-hoster checks first', () => {
-    expect(LANDING_HERO_BADGES).toEqual(['Self-hosted', 'Bring your own model'])
+  it('badges that it is open source and runs either way', () => {
+    expect(LANDING_HERO_BADGES).toEqual([
+      'Open source',
+      'Hosted or self-hosted'
+    ])
   })
 
   it('sends the primary CTA to the quickstart, not to a signup wall', () => {

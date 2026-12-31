@@ -34,6 +34,7 @@ import {
   resolveAgentCreatorBookingConfig
 } from '@vibesboard/agents/booking-defaults'
 import { extractWebsiteUrls } from '@/lib/website-url'
+import { trackActivity } from '@/lib/activity'
 
 export const runtime = 'nodejs'
 
@@ -440,6 +441,13 @@ content is fetched by the server before this conversation reaches you.
             console.error('Failed to create agent:', error)
             return `I couldn't create the agent automatically (${error?.message ?? 'Unknown error'}). Please click "Create Agent" in the preview panel.`
           }
+
+          await trackActivity({
+            action: 'agent.created',
+            userId: session.user.id,
+            tenantId,
+            detail: 'builder_chat'
+          })
 
           if (effectiveFileKeys.length > 0) {
             createAgentFilesAndTriggerProcessing({

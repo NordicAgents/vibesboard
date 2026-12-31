@@ -165,7 +165,7 @@ export default function AgentsPage() {
               {agents.map((agent, index) => (
                 <Link
                   key={agent.id}
-                  href={`/agents/${agent.id}?tab=configure`}
+                  href={`/agents/${agent.id}?edit=1`}
                   className={
                     index < 5
                       ? `stagger- animate-fade-slide-in${index + 1}`

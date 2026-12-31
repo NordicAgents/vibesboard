@@ -263,7 +263,7 @@ export default function TeamManagementPage() {
 
     if (
       !confirm(
-        `Are you sure you want to remove ${email || userId} from this tenant?`
+        `Are you sure you want to remove ${email || userId} from this workspace?`
       )
     ) {
       return
@@ -341,8 +341,8 @@ export default function TeamManagementPage() {
 
       {!isPersonal && !teamCollaborationEnabled && (
         <div className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">
-          Team collaboration is disabled for this workspace. Contact a super
-          admin to enable it.
+          Team collaboration is switched off. Turn it on in Workspace Settings,
+          under Features.
         </div>
       )}
 
@@ -353,7 +353,7 @@ export default function TeamManagementPage() {
           <CardDescription>
             {isPersonal
               ? 'Personal workspaces cannot have additional members.'
-              : 'Active members of your tenant'}
+              : 'Active members of your workspace'}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -484,7 +484,7 @@ export default function TeamManagementPage() {
             <DialogHeader>
               <DialogTitle>Invite Team Member</DialogTitle>
               <DialogDescription>
-                Send an invitation to join your tenant
+                Send an invitation to join your workspace
               </DialogDescription>
             </DialogHeader>
 
@@ -517,7 +517,7 @@ export default function TeamManagementPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="MEMBER">Member</SelectItem>
-                    <SelectItem value="TENANT_ADMIN">Tenant Admin</SelectItem>
+                    <SelectItem value="TENANT_ADMIN">Admin</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

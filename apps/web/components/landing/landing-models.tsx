@@ -15,7 +15,7 @@ export function LandingModels() {
   return (
     <LandingSection
       id="models"
-      label="[05] Models"
+      label="Models"
       heading={LANDING_MODELS_HEADING}
       description={LANDING_MODELS_BODY}
     >

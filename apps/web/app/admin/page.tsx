@@ -1,5 +1,12 @@
 import Link from 'next/link'
-import { Building2, FileText, Palette, ArrowRight } from 'lucide-react'
+import {
+  Activity,
+  Building2,
+  FileText,
+  Palette,
+  ArrowRight,
+  Users
+} from 'lucide-react'
 import { resolveEdition } from '@vibesboard/policy/edition'
 import { getBilling } from '@/lib/billing'
 import {
@@ -11,6 +18,20 @@ import {
 } from '@/components/ui/card'
 
 const adminCards = [
+  {
+    href: '/admin/activity',
+    icon: Activity,
+    title: 'Activity',
+    description: 'See who uses the platform and how',
+    detail: 'Active people, sign-up progress and recent actions'
+  },
+  {
+    href: '/admin/users',
+    icon: Users,
+    title: 'Users',
+    description: 'Manage the accounts on this platform',
+    detail: 'Search, disable and sign out people'
+  },
   {
     href: '/admin/tenants',
     icon: Building2,
