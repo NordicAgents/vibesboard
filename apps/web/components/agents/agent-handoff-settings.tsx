@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
+import { useDirectoryPage } from './use-directory-page'
 import { ArrowRightLeft, Search } from 'lucide-react'
 
 import {
@@ -10,6 +11,14 @@ import {
   CardHeader,
   CardTitle
 } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogTrigger,
+  DialogTitle,
+  DialogDescription
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import {
   Select,
@@ -19,14 +28,13 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import {
-  filterHandoffAgents,
+  PAGE_SIZE,
   type AgentOption,
   type HandoffAgentModeFilter
 } from './agent-handoff-filter'
 
 interface AgentHandoffSettingsProps {
   agentId: string
-  tenantId: string
   handoffTargets: string[]
   onChange: (targets: string[]) => void
   disabled: boolean
@@ -34,65 +42,37 @@ interface AgentHandoffSettingsProps {
 
 export function AgentHandoffSettings({
   agentId,
-  tenantId,
   handoffTargets,
   onChange,
   disabled
 }: AgentHandoffSettingsProps) {
-  const [agents, setAgents] = useState<AgentOption[]>([])
-  const [loading, setLoading] = useState(true)
+  const [open, setOpen] = useState(false)
+  const [page, setPage] = useState(0)
+  const [onlySelected, setOnlySelected] = useState(false)
+  const [draft, setDraft] = useState<string[]>([])
   const [query, setQuery] = useState('')
   const [modeFilter, setModeFilter] = useState<HandoffAgentModeFilter>('all')
 
-  useEffect(() => {
-    const controller = new AbortController()
-
-    async function fetchAgents() {
-      setLoading(true)
-      try {
-        const res = await fetch(`/api/agents?tenant_id=${tenantId}&limit=50`, {
-          signal: controller.signal
-        })
-        if (!res.ok) return
-
-        const data = await res.json()
-        const list = (data.agents ?? [])
-          .filter((a: any) => a.id !== agentId)
-          .map((a: any) => ({
-            id: a.id,
-            name: a.name,
-            mode: String(a.mode ?? 'provider').toLocaleLowerCase()
-          }))
-        setAgents(list)
-      } catch (err) {
-        if ((err as any)?.name === 'AbortError') return
-        console.error('Failed to fetch agents:', err)
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    fetchAgents()
-    return () => controller.abort()
-  }, [tenantId, agentId])
-
-  const filteredAgents = useMemo(
-    () => filterHandoffAgents(agents, query, modeFilter),
-    [agents, query, modeFilter]
+  const selected = new Set(draft)
+  const { data, loading, failed } = useDirectoryPage<AgentOption>(
+    open ? `/api/agents/${agentId}/handoff-options` : null,
+    JSON.stringify({
+      page,
+      query,
+      mode: modeFilter,
+      selected: onlySelected ? draft : undefined
+    })
   )
-
-  const selectedCount = agents.filter(agent =>
-    handoffTargets.includes(agent.id)
-  ).length
-
-  const toggleTarget = (id: string) => {
-    if (disabled) return
-    const next = handoffTargets.includes(id)
-      ? handoffTargets.filter(t => t !== id)
-      : [...handoffTargets, id]
-    onChange(next)
-  }
-
+  const agents = data?.items ?? []
+  const total = data?.total ?? 0
+  const current = (data?.offset ?? 0) / PAGE_SIZE
+  const toggleTarget = (id: string) =>
+    setDraft(prev =>
+      prev.includes(id) ? prev.filter(t => t !== id) : [...prev, id]
+    )
+  const names = agents
+    .filter(a => handoffTargets.includes(a.id))
+    .map(a => a.name)
   return (
     <Card>
       <CardHeader>
@@ -101,85 +81,175 @@ export function AgentHandoffSettings({
           Agent Handoff
         </CardTitle>
         <CardDescription>
-          Select agents this agent can transfer conversations to when the
-          request is outside its scope.
+          Choose who can take over a conversation.
         </CardDescription>
       </CardHeader>
-      <CardContent>
-        {loading ? (
-          <p className="py-4 text-center text-sm text-muted-foreground">
-            Loading agents...
-          </p>
-        ) : agents.length === 0 ? (
-          <p className="py-4 text-center text-sm text-muted-foreground">
-            No other agents in this tenant. Create another agent first.
-          </p>
-        ) : (
-          <div className="space-y-3">
-            <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_11rem]">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  type="search"
-                  value={query}
-                  onChange={event => setQuery(event.target.value)}
-                  placeholder="Search agents..."
-                  aria-label="Search handoff agents"
-                  className="pl-9"
-                />
-              </div>
-              <Select
-                value={modeFilter}
-                onValueChange={value =>
-                  setModeFilter(value as HandoffAgentModeFilter)
-                }
-              >
-                <SelectTrigger aria-label="Filter handoff agents by mode">
-                  <SelectValue placeholder="All modes" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All modes</SelectItem>
-                  <SelectItem value="provider">Providers</SelectItem>
-                  <SelectItem value="collector">Collectors</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <p className="text-xs text-muted-foreground" aria-live="polite">
-              Showing {filteredAgents.length} of {agents.length} agents
-              {selectedCount > 0 && ` · ${selectedCount} selected`}
-            </p>
-
-            {filteredAgents.length === 0 ? (
-              <p className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">
-                No agents match your search and filter.
-              </p>
+      <CardContent className="flex items-center justify-between gap-3">
+        <p className="truncate text-sm text-muted-foreground">
+          {handoffTargets.length === 0
+            ? 'No agents selected'
+            : names.length === handoffTargets.length && names.length <= 2
+              ? names.join(', ')
+              : handoffTargets.length + ' selected'}
+        </p>
+        <Dialog
+          open={open}
+          onOpenChange={v => {
+            if (v) {
+              setDraft(handoffTargets)
+              setOnlySelected(false)
+              setPage(0)
+              setQuery('')
+              setModeFilter('all')
+            }
+            setOpen(v)
+          }}
+        >
+          <DialogTrigger asChild>
+            <Button disabled={disabled} variant="outline" type="button">
+              {handoffTargets.length ? 'Manage agents' : 'Choose agents'}
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+            <DialogTitle>Handoff agents</DialogTitle>
+            <DialogDescription>
+              Select one or more agents to receive conversations.
+            </DialogDescription>
+            {failed ? (
+              <p role="alert">Couldn’t load agents. Reopen to retry.</p>
             ) : (
-              <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
-                {filteredAgents.map(a => (
-                  <label
-                    key={a.id}
-                    className="flex cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2.5 transition-colors hover:bg-bg-hover"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={handoffTargets.includes(a.id)}
-                      onChange={() => toggleTarget(a.id)}
-                      disabled={disabled}
-                      className="size-4 rounded border-border accent-accent-orange"
+              <div className="space-y-3">
+                <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_11rem]">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      type="search"
+                      value={query}
+                      onChange={event => {
+                        setPage(0)
+                        setQuery(event.target.value)
+                      }}
+                      placeholder="Search agents..."
+                      aria-label="Search handoff agents"
+                      className="pl-9"
                     />
-                    <div className="flex flex-1 items-center gap-2">
-                      <span className="text-sm font-medium">{a.name}</span>
-                      <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-muted-foreground">
-                        {a.mode}
-                      </span>
-                    </div>
-                  </label>
-                ))}
+                  </div>
+                  <Select
+                    value={modeFilter}
+                    onValueChange={value => {
+                      setPage(0)
+                      setModeFilter(value as HandoffAgentModeFilter)
+                    }}
+                  >
+                    <SelectTrigger aria-label="Filter handoff agents by mode">
+                      <SelectValue placeholder="All modes" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All modes</SelectItem>
+                      <SelectItem value="provider">Providers</SelectItem>
+                      <SelectItem value="collector">Collectors</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex items-center justify-between text-sm">
+                  <span aria-live="polite">
+                    {loading ? 'Searching…' : total + ' matches'}
+                  </span>
+                  <button
+                    type="button"
+                    aria-pressed={onlySelected}
+                    className="underline underline-offset-4"
+                    onClick={() => {
+                      setOnlySelected(!onlySelected)
+                      setPage(0)
+                      setQuery('')
+                      setModeFilter('all')
+                    }}
+                  >
+                    {onlySelected
+                      ? 'Show all'
+                      : 'Selected (' + draft.length + ')'}
+                  </button>
+                </div>
+                {loading ? (
+                  <p role="status" className="py-6 text-center text-sm">
+                    Loading agents…
+                  </p>
+                ) : total === 0 ? (
+                  <p className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">
+                    No agents match your search and filter.
+                  </p>
+                ) : (
+                  <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+                    {agents.map(a => (
+                      <label
+                        key={a.id}
+                        className="flex cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2.5 transition-colors hover:bg-bg-hover"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selected.has(a.id)}
+                          onChange={() => toggleTarget(a.id)}
+                          disabled={disabled}
+                          className="size-4 rounded border-border"
+                        />
+                        <div className="flex flex-1 items-center gap-2">
+                          <span className="text-sm font-medium break-all">
+                            {a.name}
+                          </span>
+                          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] tracking-wider text-muted-foreground uppercase">
+                            {a.mode}
+                          </span>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
-          </div>
-        )}
+            <div className="flex items-center justify-end gap-2">
+              {total > PAGE_SIZE && (
+                <div className="mr-auto flex items-center gap-1">
+                  <Button
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                    aria-label="Previous agents"
+                    disabled={!current}
+                    onClick={() => setPage(current - 1)}
+                  >
+                    ←
+                  </Button>
+                  <span className="text-xs">
+                    {current + 1}/{Math.ceil(total / PAGE_SIZE)}
+                  </span>
+                  <Button
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                    aria-label="Next agents"
+                    disabled={(current + 1) * PAGE_SIZE >= total}
+                    onClick={() => setPage(current + 1)}
+                  >
+                    →
+                  </Button>
+                </div>
+              )}
+              <Button
+                size="sm"
+                type="button"
+                disabled={disabled || loading || failed}
+                onClick={() => {
+                  onChange(draft)
+                  setOpen(false)
+                }}
+              >
+                Apply ({draft.length})
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       </CardContent>
     </Card>
   )

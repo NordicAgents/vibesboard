@@ -374,7 +374,10 @@ export async function POST(
       activeAgent.maxResponses,
       agentResponseCount,
       handoffTargetNames,
-      { keepSuggestions: true }
+      activeAgent.quickSuggestionsMode === 'always' ||
+        activeAgent.quickSuggestionsMode === 'smart'
+        ? (activeAgent.quickSuggestionsCount ?? 4)
+        : 0
     )
 
     const currentRemainingResponses = activeAgent.maxResponses

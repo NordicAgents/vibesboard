@@ -126,6 +126,11 @@ describe('GoogleCalendarProvider.checkAvailability', () => {
     expect(slots.some((s) => s.start === '2030-01-02T10:00:00.000Z')).toBe(false)
   })
 
+  it('never offers an empty calendar when free/busy access is denied', async () => {
+    globalThis.fetch = vi.fn(async () => Response.json({calendars:{primary:{errors:[{reason:'forbidden'}]}}}))
+    await expect(provider.checkAvailability(availabilityParams())).rejects.toThrow()
+  })
+
   it('honours the buffer between slots', async () => {
     globalThis.fetch = vi.fn(
       async () =>
@@ -328,6 +333,16 @@ describe('standalone calendar event helpers', () => {
     expect(
       await listCalendarEvents('tok', 'primary', '2030-01-01T00:00:00Z', '2030-01-02T00:00:00Z'),
     ).toEqual([])
+  })
+
+  it('includes conflicts from later pages', async () => {
+    const pages = vi.fn()
+      .mockResolvedValueOnce(Response.json({ items: [], nextPageToken: 'more' }))
+      .mockResolvedValueOnce(Response.json({ items: [{ id: 'later', start: { date: '2030-01-01' }, end: { date: '2030-01-02' } }] }))
+    globalThis.fetch = pages
+    const events = await listCalendarEvents('tok', 'primary', '2030-01-01T00:00:00Z', '2030-01-02T00:00:00Z')
+    expect(events[0].id).toBe('later')
+    expect(pages.mock.calls[1][0]).toContain('pageToken=more')
   })
 
   it('listCalendarEvents throws on a non-ok status', async () => {

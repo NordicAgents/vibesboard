@@ -63,6 +63,12 @@ export default async function PublicAgentPage({
   // never reach the RSC payload — least of all on the gated branch, which
   // renders before the visitor has passed the access check.
   const publicAgent = toPublicAgent(agent)
+  if (
+    publicAgent.appointments &&
+    !(await isFeatureEnabled(tenant.id, 'AGENT_ACTIONS'))
+  ) {
+    delete publicAgent.appointments
+  }
 
   // fixed inset-0: anchors to viewport, bypassing the parent min-height chain.
   // This ensures the scroll area is constrained and the input always stays visible.

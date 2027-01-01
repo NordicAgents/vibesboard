@@ -310,10 +310,12 @@ async function buildFallbackContext(
       )
       conversations = found ? [found] : []
     } else {
-      const all = await listAgentConversations(tenantId, agentId, undefined, db)
-      conversations = all
-        .filter(c => c.externalId)
-        .slice(0, FALLBACK_CONVERSATIONS)
+      conversations = await listAgentConversations(
+        tenantId,
+        agentId,
+        { visitors: true, limit: FALLBACK_CONVERSATIONS },
+        db
+      )
     }
   } catch (error) {
     console.warn('Ask AI: fallback conversation query failed', error)

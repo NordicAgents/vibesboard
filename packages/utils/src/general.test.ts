@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { cn, formatDate, nanoid, slugify } from './general.ts'
 
 describe('slugify', () => {
@@ -146,7 +146,9 @@ describe('formatDate', () => {
     expect(formatDate(ago(6 * DAY + HOUR))).toBe('6 days ago')
   })
 
-  it('formats as a readable month/day date for 7+ days old, omitting the current year', () => {
+  it('formats as a readable month/day date for 7+ days old, omitting the current year', ({onTestFinished}) => {
+    vi.useFakeTimers({now:new Date(2026, 5, 15, 12)})
+    onTestFinished(() => { vi.useRealTimers() })
     // For a same-year date, formatDate passes `year: undefined` which omits the
     // year, so the output is just month + day (e.g. "May 20"). We assert the
     // month/day appears and the current year does NOT.

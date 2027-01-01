@@ -6,19 +6,9 @@ export interface AgentOption {
 
 export type HandoffAgentModeFilter = 'all' | 'provider' | 'collector'
 
-export function filterHandoffAgents(
-  agents: AgentOption[],
-  query: string,
-  mode: HandoffAgentModeFilter
-): AgentOption[] {
-  const normalizedQuery = query.trim().toLocaleLowerCase()
-
-  return agents.filter(agent => {
-    const matchesMode = mode === 'all' || agent.mode === mode
-    const matchesQuery =
-      normalizedQuery === '' ||
-      agent.name.toLocaleLowerCase().includes(normalizedQuery)
-
-    return matchesMode && matchesQuery
-  })
+export const PAGE_SIZE = 5
+export function handoffOffset(page: number, total: number) {
+  return (
+    Math.min(page, Math.max(0, Math.ceil(total / PAGE_SIZE) - 1)) * PAGE_SIZE
+  )
 }

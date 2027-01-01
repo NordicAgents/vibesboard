@@ -32,6 +32,7 @@ interface GoogleCalendarItem {
   id: string
   summary: string
   primary: boolean
+  timeZone?: string
 }
 
 interface Props {
@@ -66,7 +67,7 @@ const EMPTY_DRAFT: DraftResource = {
   calendarConnectionId: '',
   calendarId: '',
   calendarName: '',
-  timezone: 'UTC'
+  timezone: ''
 }
 
 const IANA_TIMEZONES: string[] =
@@ -99,7 +100,7 @@ export function AgentBookingResourceConfig({
   )
   const [loadingConnections, setLoadingConnections] = useState(true)
 
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState(!current.resources.length)
   const [draft, setDraft] = useState<DraftResource>(EMPTY_DRAFT)
   const [calendars, setCalendars] = useState<GoogleCalendarItem[]>([])
   const [loadingCalendars, setLoadingCalendars] = useState(false)
@@ -163,13 +164,18 @@ export function AgentBookingResourceConfig({
         if (!mounted) return
         const items: GoogleCalendarItem[] = data.calendars ?? []
         setCalendars(items)
-        // Auto-select first calendar
+        // Prefer the calendar timezone unless the owner already chose one.
         if (items.length > 0 && !draft.calendarId) {
           const first = items.find(c => c.primary) ?? items[0]
           setDraft(d => ({
             ...d,
             calendarId: first.id,
-            calendarName: first.summary
+            calendarName: first.summary,
+            timezone:
+              d.timezone ||
+              first.timeZone ||
+              Intl.DateTimeFormat().resolvedOptions().timeZone ||
+              'UTC'
           }))
         }
       })
@@ -222,6 +228,18 @@ export function AgentBookingResourceConfig({
   }
 
   const activeConnections = connections.filter(c => c.status === 'active')
+  useEffect(() => {
+    if (
+      adding &&
+      activeConnections.length === 1 &&
+      !draft.calendarConnectionId
+    ) {
+      setDraft(d => ({
+        ...d,
+        calendarConnectionId: activeConnections[0].id
+      }))
+    }
+  }, [adding, connections, draft.calendarConnectionId])
   const connectionPrompt = getBookingResourceConnectionPrompt({
     loadingConnections,
     activeConnectionCount: activeConnections.length,
@@ -236,7 +254,10 @@ export function AgentBookingResourceConfig({
   )
 
   const handleConnectCalendar = () => {
-    const returnTo = `${window.location.pathname}${window.location.search}`
+    const query = new URLSearchParams(window.location.search)
+    query.set('tab', 'actions')
+    query.set('capability', 'booking')
+    const returnTo = window.location.pathname + '?' + query
     window.location.href = buildGoogleCalendarAuthPath(returnTo)
   }
 
@@ -245,10 +266,9 @@ export function AgentBookingResourceConfig({
       {showResources && (
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">Bookable Resources</CardTitle>
+            <CardTitle className="text-base">1. Rooms and calendars</CardTitle>
             <CardDescription>
-              Add one or more room or property calendars. Simple booking
-              supports multiple resources and multiple calendars.
+              Use a separate calendar for each room or property.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -277,7 +297,7 @@ export function AgentBookingResourceConfig({
               <div className="space-y-3 rounded-lg border p-3">
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-muted-foreground">
-                    Resource name
+                    Room or property name
                   </label>
                   <Input
                     placeholder="e.g. Glass Cabin"
@@ -369,7 +389,8 @@ export function AgentBookingResourceConfig({
                             setDraft(d => ({
                               ...d,
                               calendarId: cal.id,
-                              calendarName: cal.summary
+                              calendarName: cal.summary,
+                              timezone: cal.timeZone || d.timezone
                             }))
                         }}
                         disabled={disabled}
@@ -392,7 +413,11 @@ export function AgentBookingResourceConfig({
                     Timezone
                   </label>
                   <select
-                    value={draft.timezone}
+                    aria-label="Property timezone"
+                    value={
+                      draft.timezone ||
+                      Intl.DateTimeFormat().resolvedOptions().timeZone
+                    }
                     onChange={e =>
                       setDraft(d => ({ ...d, timezone: e.target.value }))
                     }
@@ -406,15 +431,22 @@ export function AgentBookingResourceConfig({
                     ))}
                   </select>
                   <p className="text-xs text-muted-foreground">
-                    Used for this resource&apos;s check-in/check-out and
-                    availability checks. The Scheduling section&apos;s timezone
-                    is separate and only applies to 1:1 appointment booking.
+                    Use the local time at the property.
                   </p>
                 </div>
 
                 <div className="flex gap-2">
-                  <Button size="sm" onClick={addResource} disabled={disabled}>
-                    Add Resource
+                  <Button
+                    size="sm"
+                    onClick={addResource}
+                    disabled={
+                      disabled ||
+                      loadingCalendars ||
+                      !draft.calendarId ||
+                      !draft.name.trim()
+                    }
+                  >
+                    Add room
                   </Button>
                   <Button
                     size="sm"
@@ -438,7 +470,7 @@ export function AgentBookingResourceConfig({
                 className="w-full"
               >
                 <Plus className="mr-1.5 size-3.5" />
-                Add Resource
+                Add room
               </Button>
             )}
           </CardContent>
@@ -449,23 +481,23 @@ export function AgentBookingResourceConfig({
         <>
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-base">Simple Booking</CardTitle>
+              <CardTitle className="text-base">2. Stay requests</CardTitle>
               <CardDescription>
-                Use this for resort room or property booking. It works with one
-                or many resource calendars.
+                Choose how guests request a stay.
               </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="flex items-center justify-between rounded-md border p-3">
                 <div>
-                  <p className="text-sm font-medium">Enable simple booking</p>
+                  <p className="text-sm font-medium">Enable stays</p>
                   <p className="text-xs text-muted-foreground">
                     {canEnable
-                      ? 'Required. When OFF, the agent has no booking tools and cannot create, update, or cancel reservations.'
-                      : 'Simple booking needs at least one bookable resource before it can be enabled.'}
+                      ? 'Allow guests to check dates for your rooms.'
+                      : 'Add a room first.'}
                   </p>
                 </div>
                 <Switch
+                  aria-label="Enable stays"
                   checked={current.enabled}
                   disabled={disabled || !canEnable}
                   onCheckedChange={enabled => update({ enabled })}
@@ -477,7 +509,7 @@ export function AgentBookingResourceConfig({
           {current.enabled && (
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-base">Booking Mode</CardTitle>
+                <CardTitle className="text-base">3. Confirmation</CardTitle>
                 <CardDescription>
                   Choose whether the agent handles guest enquiries or direct
                   owner booking management.
@@ -489,6 +521,7 @@ export function AgentBookingResourceConfig({
                     Mode
                   </label>
                   <select
+                    aria-label="Confirmation"
                     value={current.mode ?? 'enquiry'}
                     onChange={e =>
                       update({ mode: e.target.value as 'enquiry' | 'direct' })
@@ -497,10 +530,10 @@ export function AgentBookingResourceConfig({
                     className="h-9 w-full rounded-md border bg-background px-3 text-sm"
                   >
                     <option value="enquiry">
-                      Enquiry - guests submit requests for admin review
+                      Guest requests · review before confirming
                     </option>
                     <option value="direct">
-                      Direct - agent writes calendar events immediately
+                      Owner bookings · guests can only check dates
                     </option>
                   </select>
                 </div>
@@ -536,7 +569,10 @@ export function AgentBookingResourceConfig({
                 )}
 
                 {current.mode === 'direct' && (
-                  <>
+                  <details className="space-y-4">
+                    <summary className="cursor-pointer text-sm font-medium">
+                      Advanced settings
+                    </summary>
                     <div className="space-y-1.5">
                       <label className="text-xs font-medium text-muted-foreground">
                         Event title template
@@ -598,7 +634,7 @@ export function AgentBookingResourceConfig({
                         }
                       />
                     </div>
-                  </>
+                  </details>
                 )}
               </CardContent>
             </Card>

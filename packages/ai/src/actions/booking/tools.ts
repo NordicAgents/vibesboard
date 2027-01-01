@@ -1,4 +1,5 @@
 // lib/agent/actions/booking/tools.ts
+import { withCalendarLock } from '@vibesboard/scheduling/bookings'
 import {
   getCalendarConnection,
   getValidAccessToken
@@ -11,7 +12,7 @@ import {
   deleteCalendarEvent as deleteCalEvent
 } from '@vibesboard/scheduling/providers'
 import {
-  checkFreeBusy,
+  checkFreeBusy, parseCalendarTime, resolveCalendarZone,
   parseWallClock,
   formatDateRange,
   type BusySlot
@@ -70,7 +71,7 @@ async function resolveResource(
   resourceName: string
 ): Promise<ResolvedResource | null> {
   const resource = config.resources.find(
-    r => r.name.toLowerCase() === resourceName.toLowerCase()
+    (r) => r.name.toLowerCase() === resourceName.toLowerCase()
   )
   if (!resource) return null
 
@@ -165,6 +166,30 @@ function formatEventDate(dateStr: string, timezone: string): string {
   }
 }
 
+// Pad the Google query for UTC offsets. Filter using the same local
+// check-in and exclusive checkout boundaries for reads and both writes.
+async function roomConflicts(
+  { resource, accessToken }: ResolvedResource,
+  config: BookingConfig,
+  arrival: string,
+  departure: string
+) {
+  const day = 86400000
+  const timed = config.eventTimeMode === 'timed'
+  const events = await listCalendarEvents(
+    accessToken,
+    resource.calendarId,
+    new Date(Date.parse(arrival) - day).toISOString(),
+    new Date(Date.parse(departure) + 2 * day).toISOString()
+  )
+  return findOverlappingCalendarEvents(
+    events,
+    timed ? arrival + 'T14:00:00' : arrival,
+    timed ? departure + 'T11:00:00' : departure,
+    resource.timezone
+  )
+}
+
 function findNearestSlots(
   busySlots: BusySlot[],
   requestedStart: number,
@@ -175,7 +200,7 @@ function findNearestSlots(
 
   const isBlocked = (startMs: number): boolean => {
     const endMs = startMs + durationMs
-    return busySlots.some(b => startMs < b.end && endMs > b.start)
+    return busySlots.some((b) => startMs < b.end && endMs > b.start)
   }
 
   // Scan forward
@@ -187,7 +212,7 @@ function findNearestSlots(
       fCursor += durationMs
     } else {
       const overlap = busySlots.find(
-        b => fCursor < b.end && fCursor + durationMs > b.start
+        (b) => fCursor < b.end && fCursor + durationMs > b.start
       )
       fCursor = overlap ? overlap.end : fCursor + durationMs
     }
@@ -202,7 +227,7 @@ function findNearestSlots(
       bCursor -= durationMs
     } else {
       const overlap = busySlots.find(
-        b => bCursor < b.end && bCursor + durationMs > b.start
+        (b) => bCursor < b.end && bCursor + durationMs > b.start
       )
       bCursor = overlap ? overlap.start - durationMs : bCursor - durationMs
     }
@@ -220,7 +245,7 @@ function buildCheckAvailabilityTool(
   agent: VibeAgent,
   config: BookingConfig
 ): RegisteredTool {
-  const resourceNames = config.resources.map(r => r.name).join(', ')
+  const resourceNames = config.resources.map((r) => r.name).join(', ')
   const isDirect = config.mode === 'direct'
 
   return {
@@ -254,7 +279,7 @@ function buildCheckAvailabilityTool(
           : ['resource_name', 'start_datetime', 'end_datetime']
       }
     },
-    execute: async args => {
+    execute: async (args) => {
       const resourceName = String(args.resource_name ?? '').trim()
       const startDatetime = String(args.start_datetime ?? '').trim()
       const endDatetime = String(args.end_datetime ?? '').trim()
@@ -262,43 +287,47 @@ function buildCheckAvailabilityTool(
       const validationError = validateDatetimeRange(startDatetime, endDatetime)
       if (validationError) return validationError
 
-      const startDate = parseWallClock(startDatetime)
-      const endDate = parseWallClock(endDatetime)
-
-      if (!resourceName && isDirect) {
-        const resources = await resolveAllResources(agent, config)
-        if (resources.length === 0) {
-          return 'No calendar connections available.'
+      if (isDirect) {
+        const arrival = startDatetime.slice(0, 10)
+        const departure = endDatetime.slice(0, 10)
+        if (departure <= arrival)
+          return 'Checkout must be after the arrival date.'
+        const selected = resourceName
+          ? await resolveResource(agent, config, resourceName)
+          : null
+        const resources = resourceName
+          ? selected
+            ? [selected]
+            : []
+          : await resolveAllResources(agent, config)
+        if (resources.length !== (resourceName ? 1 : config.resources.length)) {
+          return 'Unable to verify all requested rooms. Check the room name and calendar connection.'
         }
-
         try {
           const results: ResourceAvailabilityResult[] = []
-          const startMs = startDate.getTime()
-          const endMs = endDate.getTime()
-
-          for (const { resource, accessToken, calendarId } of resources) {
-            const busySlots = await checkFreeBusy(
-              accessToken,
-              calendarId,
-              startDate,
-              endDate
+          for (const room of resources) {
+            const matches = await roomConflicts(
+              room,
+              config,
+              arrival,
+              departure
             )
             results.push({
-              resourceName: resource.name,
-              available: !busySlots.some(
-                b => startMs < b.end && endMs > b.start
-              )
+              resourceName: room.resource.name,
+              available: matches.length === 0
             })
           }
-
+          if (selected) {
+            return `${selected.resource.name} is ${results[0].available ? '' : 'not '}available from ${arrival} to ${departure} (${selected.timezone}).`
+          }
           return formatMultiResourceAvailability({
-            startDatetime,
-            endDatetime,
+            startDatetime: arrival,
+            endDatetime: departure,
             timezone: 'resource timezones',
             results
           })
-        } catch (err) {
-          return `Error checking availability: ${err instanceof Error ? err.message : 'Unknown error'}`
+        } catch {
+          return 'Unable to verify room availability. Please try again later.'
         }
       }
 
@@ -310,17 +339,24 @@ function buildCheckAvailabilityTool(
       if (!resolved)
         return `Unknown resource "${resourceName}". Available: ${resourceNames}.`
 
-      const { accessToken, calendarId, timezone } = resolved
+      const { accessToken, calendarId = 'primary' } = resolved
+      let timezone: string
+      try {
+        timezone = await resolveCalendarZone(accessToken, calendarId, resolved.timezone)
+      } catch {
+        return 'Unable to verify the calendar timezone. Please try again later.'
+      }
 
       if (!accessToken) {
         return 'Unable to check availability right now — calendar connection error. Please try again later.'
       }
 
-      const startMs = startDate.getTime()
-      const durationMs = endDate.getTime() - startMs
+      const startMs = parseCalendarTime(startDatetime,timezone).getTime()
+      const durationMs = parseCalendarTime(endDatetime,timezone).getTime()-startMs
+      if(!Number.isFinite(durationMs)||durationMs<=0)return 'Invalid local time range. Please check the calendar timezone.'
       const now = Date.now()
       const windowEnd = new Date(
-        startMs + SEARCH_WINDOW_DAYS * 24 * 60 * 60 * 1000
+        startMs + durationMs + SEARCH_WINDOW_DAYS * 24 * 60 * 60 * 1000
       )
 
       try {
@@ -331,7 +367,7 @@ function buildCheckAvailabilityTool(
           windowEnd
         )
         const hasConflict = busySlots.some(
-          b => startMs < b.end && startMs + durationMs > b.start
+          (b) => startMs < b.end && startMs + durationMs > b.start
         )
 
         if (!hasConflict) {
@@ -367,7 +403,7 @@ function buildCreateBookingTool(
   agent: VibeAgent,
   config: BookingConfig
 ): RegisteredTool {
-  const resourceNames = config.resources.map(r => r.name).join(', ')
+  const resourceNames = config.resources.map((r) => r.name).join(', ')
   const isEnquiry = config.mode === 'enquiry'
 
   const titleTemplate =
@@ -458,7 +494,7 @@ function buildCreateBookingTool(
             ]
       }
     },
-    execute: async args => {
+    execute: async (args) => {
       if (isEnquiry) {
         // ─── Enquiry mode ──────────────────────────────────────────
         const resourceName = String(args.resource_name ?? '').trim()
@@ -539,71 +575,76 @@ function buildCreateBookingTool(
         const { resource, accessToken } = resolved
 
         try {
-          if (overlapProtection) {
-            const existing = await listCalendarEvents(
-              accessToken,
-              resource.calendarId,
-              `${checkIn}T00:00:00`,
-              `${checkOut}T23:59:59`
-            )
-            const conflicts = findOverlappingCalendarEvents(
-              existing,
-              checkIn,
-              checkOut
-            )
-            if (conflicts.length > 0) {
-              const conflictLines = conflicts
-                .map(
-                  ev =>
-                    `- ${ev.summary} | ${formatEventDate(ev.start, resource.timezone)} → ${formatEventDate(ev.end, resource.timezone)}`
+          return await withCalendarLock(
+            agent.tenantId!,
+            resource.calendarConnectionId,
+            async () => {
+              if (overlapProtection) {
+                const conflicts = await roomConflicts(
+                  resolved,
+                  config,
+                  checkIn,
+                  checkOut
                 )
-                .join('\n')
-              return `Cannot create booking — ${resource.name} has overlapping bookings:\n${conflictLines}`
+                if (conflicts.length > 0) {
+                  const conflictLines = conflicts
+                    .map(
+                      (ev) =>
+                        `- ${ev.summary} | ${formatEventDate(ev.start, resource.timezone)} → ${formatEventDate(ev.end, resource.timezone)}`
+                    )
+                    .join('\n')
+                  return `Cannot create booking — ${resource.name} has overlapping bookings:\n${conflictLines}`
+                }
+              }
+
+              const title = buildTitle(titleTemplate, guestName, guestCount)
+              const description = buildDescription(guestName, guestCount)
+
+              let startField: {
+                date?: string
+                dateTime?: string
+                timeZone?: string
+              }
+              let endField: {
+                date?: string
+                dateTime?: string
+                timeZone?: string
+              }
+
+              if (timeMode === 'all-day') {
+                startField = { date: checkIn }
+                endField = { date: checkOut }
+              } else {
+                startField = {
+                  dateTime: `${checkIn}T14:00:00`,
+                  timeZone: resource.timezone
+                }
+                endField = {
+                  dateTime: `${checkOut}T11:00:00`,
+                  timeZone: resource.timezone
+                }
+              }
+
+              const created = await createCalendarEvent(
+                accessToken,
+                resource.calendarId,
+                {
+                  summary: title,
+                  description,
+                  start: startField,
+                  end: endField
+                }
+              )
+
+              return (
+                `Booking created for ${resource.name}:\n` +
+                `- Title: ${created.summary}\n` +
+                `- Check-in: ${checkIn}\n` +
+                `- Check-out: ${checkOut}\n` +
+                `- Guest: ${guestName} (${guestCount} guests)\n` +
+                `- Event ID: ${created.id}`
+              )
             }
-          }
-
-          const title = buildTitle(titleTemplate, guestName, guestCount)
-          const description = buildDescription(guestName, guestCount)
-
-          let startField: {
-            date?: string
-            dateTime?: string
-            timeZone?: string
-          }
-          let endField: { date?: string; dateTime?: string; timeZone?: string }
-
-          if (timeMode === 'all-day') {
-            startField = { date: checkIn }
-            endField = { date: checkOut }
-          } else {
-            startField = {
-              dateTime: `${checkIn}T14:00:00`,
-              timeZone: resource.timezone
-            }
-            endField = {
-              dateTime: `${checkOut}T11:00:00`,
-              timeZone: resource.timezone
-            }
-          }
-
-          const created = await createCalendarEvent(
-            accessToken,
-            resource.calendarId,
-            {
-              summary: title,
-              description,
-              start: startField,
-              end: endField
-            }
-          )
-
-          return (
-            `Booking created for ${resource.name}:\n` +
-            `- Title: ${created.summary}\n` +
-            `- Check-in: ${checkIn}\n` +
-            `- Check-out: ${checkOut}\n` +
-            `- Guest: ${guestName} (${guestCount} guests)\n` +
-            `- Event ID: ${created.id}`
           )
         } catch (err) {
           return `Error creating booking: ${err instanceof Error ? err.message : 'Unknown error'}`
@@ -619,7 +660,7 @@ function buildListBookingsTool(
   agent: VibeAgent,
   config: BookingConfig
 ): RegisteredTool {
-  const resourceNames = config.resources.map(r => r.name).join(', ')
+  const resourceNames = config.resources.map((r) => r.name).join(', ')
 
   return {
     function: {
@@ -646,7 +687,7 @@ function buildListBookingsTool(
         required: ['start_date', 'end_date']
       }
     },
-    execute: async args => {
+    execute: async (args) => {
       const resourceName = args.resource_name
         ? String(args.resource_name).trim()
         : ''
@@ -706,7 +747,7 @@ function buildListBookingsTool(
         allEvents.sort((a, b) => a.rawStart.localeCompare(b.rawStart))
 
         const lines = allEvents.map(
-          ev =>
+          (ev) =>
             `- [${ev.resource}] ${ev.title} | ${ev.start} → ${ev.end} | Event ID: ${ev.id}${ev.description ? ` | ${ev.description}` : ''}`
         )
         return `Found ${allEvents.length} booking(s):\n${lines.join('\n')}`
@@ -723,7 +764,7 @@ function buildUpdateBookingTool(
   agent: VibeAgent,
   config: BookingConfig
 ): RegisteredTool {
-  const resourceNames = config.resources.map(r => r.name).join(', ')
+  const resourceNames = config.resources.map((r) => r.name).join(', ')
   const titleTemplate =
     config.eventTitleTemplate ?? '{guest_name} ({guest_count} guests)'
   const timeMode = config.eventTimeMode ?? 'all-day'
@@ -767,7 +808,7 @@ function buildUpdateBookingTool(
         required: ['event_id', 'resource_name']
       }
     },
-    execute: async args => {
+    execute: async (args) => {
       const eventId = String(args.event_id ?? '').trim()
       const resourceName = String(args.resource_name ?? '').trim()
       const checkIn = args.check_in_date
@@ -792,98 +833,107 @@ function buildUpdateBookingTool(
       const { resource, accessToken } = resolved
 
       try {
-        let currentEvent: Awaited<ReturnType<typeof getCalendarEvent>> | null =
-          null
-        if (
-          (overlapProtection && (checkIn || checkOut)) ||
-          guestName ||
-          guestCount !== undefined
-        ) {
-          currentEvent = await getCalendarEvent(
-            accessToken,
-            resource.calendarId,
-            eventId
-          )
-        }
-
-        if (overlapProtection && (checkIn || checkOut)) {
-          const effectiveCheckIn =
-            checkIn ?? currentEvent!.start.split('T')[0] ?? ''
-          const effectiveCheckOut =
-            checkOut ?? currentEvent!.end.split('T')[0] ?? ''
-          if (effectiveCheckOut <= effectiveCheckIn)
-            return 'check_out_date must be after check_in_date.'
-          const existing = await listCalendarEvents(
-            accessToken,
-            resource.calendarId,
-            `${effectiveCheckIn}T00:00:00`,
-            `${effectiveCheckOut}T23:59:59`
-          )
-          const conflicts = findOverlappingCalendarEvents(
-            existing,
-            effectiveCheckIn,
-            effectiveCheckOut
-          ).filter(ev => ev.id !== eventId)
-          if (conflicts.length > 0) {
-            const lines = conflicts
-              .map(
-                ev =>
-                  `- ${ev.summary} | ${formatEventDate(ev.start, resource.timezone)} → ${formatEventDate(ev.end, resource.timezone)}`
+        return await withCalendarLock(
+          agent.tenantId!,
+          resource.calendarConnectionId,
+          async () => {
+            let currentEvent: Awaited<
+              ReturnType<typeof getCalendarEvent>
+            > | null = null
+            if (
+              (overlapProtection && (checkIn || checkOut)) ||
+              guestName ||
+              guestCount !== undefined
+            ) {
+              currentEvent = await getCalendarEvent(
+                accessToken,
+                resource.calendarId,
+                eventId
               )
-              .join('\n')
-            return `Cannot update — new dates overlap with existing bookings:\n${lines}`
-          }
-        }
-
-        const updates: Record<string, unknown> = {}
-
-        if (guestName || guestCount !== undefined) {
-          const existingInfo = currentEvent?.description
-            ? parseGuestInfo(currentEvent.description)
-            : null
-          const currentName = guestName ?? existingInfo?.name ?? 'Guest'
-          const currentCount = guestCount ?? existingInfo?.count ?? 1
-          updates.summary = buildTitle(titleTemplate, currentName, currentCount)
-          updates.description = buildDescription(currentName, currentCount)
-        }
-
-        if (checkIn) {
-          if (timeMode === 'all-day') {
-            updates.start = { date: checkIn }
-          } else {
-            updates.start = {
-              dateTime: `${checkIn}T14:00:00`,
-              timeZone: resource.timezone
             }
-          }
-        }
 
-        if (checkOut) {
-          if (timeMode === 'all-day') {
-            updates.end = { date: checkOut }
-          } else {
-            updates.end = {
-              dateTime: `${checkOut}T11:00:00`,
-              timeZone: resource.timezone
+            if (overlapProtection && (checkIn || checkOut)) {
+              const effectiveCheckIn =
+                checkIn ?? currentEvent!.start.split('T')[0] ?? ''
+              const effectiveCheckOut =
+                checkOut ?? currentEvent!.end.split('T')[0] ?? ''
+              if (effectiveCheckOut <= effectiveCheckIn)
+                return 'check_out_date must be after check_in_date.'
+              const conflicts = (
+                await roomConflicts(
+                  resolved,
+                  config,
+                  effectiveCheckIn,
+                  effectiveCheckOut
+                )
+              ).filter((ev) => ev.id !== eventId)
+              if (conflicts.length > 0) {
+                const lines = conflicts
+                  .map(
+                    (ev) =>
+                      `- ${ev.summary} | ${formatEventDate(ev.start, resource.timezone)} → ${formatEventDate(ev.end, resource.timezone)}`
+                  )
+                  .join('\n')
+                return `Cannot update — new dates overlap with existing bookings:\n${lines}`
+              }
             }
+
+            const updates: Record<string, unknown> = {}
+
+            if (guestName || guestCount !== undefined) {
+              const existingInfo = currentEvent?.description
+                ? parseGuestInfo(currentEvent.description)
+                : null
+              const currentName = guestName ?? existingInfo?.name ?? 'Guest'
+              const currentCount = guestCount ?? existingInfo?.count ?? 1
+              updates.summary = buildTitle(
+                titleTemplate,
+                currentName,
+                currentCount
+              )
+              updates.description = buildDescription(currentName, currentCount)
+            }
+
+            if (checkIn) {
+              if (timeMode === 'all-day') {
+                updates.start = { date: checkIn }
+              } else {
+                updates.start = {
+                  dateTime: `${checkIn}T14:00:00`,
+                  timeZone: resource.timezone
+                }
+              }
+            }
+
+            if (checkOut) {
+              if (timeMode === 'all-day') {
+                updates.end = { date: checkOut }
+              } else {
+                updates.end = {
+                  dateTime: `${checkOut}T11:00:00`,
+                  timeZone: resource.timezone
+                }
+              }
+            }
+
+            if (Object.keys(updates).length === 0)
+              return 'No changes specified.'
+
+            const updated = await updateCalEvent(
+              accessToken,
+              resource.calendarId,
+              eventId,
+              updates
+            )
+
+            return (
+              `Booking updated for ${resource.name}:\n` +
+              `- Title: ${updated.summary}\n` +
+              `- Start: ${formatEventDate(updated.start, resource.timezone)}\n` +
+              `- End: ${formatEventDate(updated.end, resource.timezone)}\n` +
+              `- Event ID: ${updated.id}`
+            )
           }
-        }
-
-        if (Object.keys(updates).length === 0) return 'No changes specified.'
-
-        const updated = await updateCalEvent(
-          accessToken,
-          resource.calendarId,
-          eventId,
-          updates
-        )
-
-        return (
-          `Booking updated for ${resource.name}:\n` +
-          `- Title: ${updated.summary}\n` +
-          `- Start: ${formatEventDate(updated.start, resource.timezone)}\n` +
-          `- End: ${formatEventDate(updated.end, resource.timezone)}\n` +
-          `- Event ID: ${updated.id}`
         )
       } catch (err) {
         return `Error updating booking: ${err instanceof Error ? err.message : 'Unknown error'}`
@@ -898,7 +948,7 @@ function buildCancelBookingTool(
   agent: VibeAgent,
   config: BookingConfig
 ): RegisteredTool {
-  const resourceNames = config.resources.map(r => r.name).join(', ')
+  const resourceNames = config.resources.map((r) => r.name).join(', ')
 
   return {
     function: {
@@ -922,7 +972,7 @@ function buildCancelBookingTool(
         required: ['event_id', 'resource_name']
       }
     },
-    execute: async args => {
+    execute: async (args) => {
       const eventId = String(args.event_id ?? '').trim()
       const resourceName = String(args.resource_name ?? '').trim()
 
@@ -936,8 +986,14 @@ function buildCancelBookingTool(
       const { resource, accessToken } = resolved
 
       try {
-        await deleteCalEvent(accessToken, resource.calendarId, eventId)
-        return `Booking cancelled from ${resource.name}. Event ID: ${eventId}`
+        return await withCalendarLock(
+          agent.tenantId!,
+          resource.calendarConnectionId,
+          async () => {
+            await deleteCalEvent(accessToken, resource.calendarId, eventId)
+            return `Booking cancelled from ${resource.name}. Event ID: ${eventId}`
+          }
+        )
       } catch (err) {
         return `Error cancelling booking: ${err instanceof Error ? err.message : 'Unknown error'}`
       }
@@ -952,6 +1008,12 @@ export async function buildBookingTools(
 ): Promise<RegisteredTool[]> {
   const config = ctx.action.config as BookingConfig
   if (!config.resources || config.resources.length === 0) return []
+
+  // Direct mode manages the owner's calendar. Never expose reservation
+  // details or write tools through the public visitor endpoint.
+  if (ctx.action.id === 'legacy-calendar-availability' || (config.mode === 'direct' && ctx.visitor)) {
+    return [buildCheckAvailabilityTool(ctx.agent, config)]
+  }
 
   const tools: RegisteredTool[] = [
     buildCheckAvailabilityTool(ctx.agent, config),

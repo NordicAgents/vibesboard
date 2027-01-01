@@ -67,12 +67,19 @@ export default async function AgentLinkPage({
     baseBranding
   )
   const logoUrl = effectiveBranding.logoUrl || null
+  const publicAgent = toPublicAgent(agent)
+  if (
+    publicAgent.appointments &&
+    !(await isFeatureEnabled(agent.tenantId, 'AGENT_ACTIONS'))
+  ) {
+    delete publicAgent.appointments
+  }
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-[#f7f7f5] dark:bg-[#222f30]">
       {agent.allowAnonymous ? (
         <PublicAgentExperience
-          agent={toPublicAgent(agent)}
+          agent={publicAgent}
           googleReviewPlaceId={googleReviewPlaceId}
           logoUrl={logoUrl}
         />

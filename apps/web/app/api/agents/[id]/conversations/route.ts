@@ -3,7 +3,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/auth/route-handler'
 import { getAgentById } from '@vibesboard/agents/server'
 import { canEditAgent } from '@vibesboard/agents/permissions'
-import { listAgentConversations } from '@vibesboard/agents/conversations'
+import { responsesCsv } from '@vibesboard/agents/collector-response'
+import {
+  visitorPage,
+  exportVisitorAnswers,
+  listAgentConversations
+} from '@vibesboard/agents/conversations'
 
 export const runtime = 'nodejs'
 
@@ -33,6 +38,52 @@ export async function GET(
     return new NextResponse('Forbidden', { status: 403 })
   }
 
+  const paramsIn = _req.nextUrl.searchParams
+  const view = paramsIn.get('view')
+  if (view === 'responses' || view === 'visitors' || view === 'csv') {
+    const query = paramsIn.get('q') ?? ''
+    if (view === 'csv') {
+      const rows = await exportVisitorAnswers(agent.tenantId, id, {
+        query
+      })
+      const fields = [
+        ...new Set([
+          ...(agent.collectionFields ?? [])
+            .slice()
+            .sort((a, b) => a.order - b.order)
+            .map(f => f.label),
+          ...rows.flatMap(r => Object.keys(r.answers ?? {}))
+        ])
+      ]
+      const csv = responsesCsv(
+        ['Conversation ID', 'Updated (UTC)', ...fields],
+        rows.map(r => [
+          r.id,
+          r.updatedAt.toISOString(),
+          ...fields.map(k => r.answers?.[k] ?? '')
+        ])
+      )
+      return new NextResponse(csv, {
+        headers: {
+          'Content-Type': 'text/csv;charset=utf-8',
+          'Content-Disposition': 'attachment; filename="responses.csv"',
+          'Cache-Control': 'private, no-store'
+        }
+      })
+    }
+    const limit = view === 'visitors' ? 5 : 10
+    const page = Number(paramsIn.get('page') ?? 0)
+    if (!Number.isSafeInteger(page) || page < 0 || page > 10000000)
+      return new NextResponse('Invalid page', { status: 400 })
+    return NextResponse.json(
+      await visitorPage(agent.tenantId, id, {
+        query,
+        limit,
+        offset: page * limit
+      }),
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    )
+  }
   const conversations = await listAgentConversations(agent.tenantId, agent.id)
   return NextResponse.json({ conversations })
 }

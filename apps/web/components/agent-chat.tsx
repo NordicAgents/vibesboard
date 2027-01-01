@@ -1,5 +1,7 @@
 'use client'
 
+import { replyMarker, replySuggestions } from '@vibesboard/ai/reply-suggestions'
+
 import {
   Fragment,
   useCallback,
@@ -14,11 +16,17 @@ import { ChevronRight } from 'lucide-react'
 
 import { type AgentMode, type PublicAgent } from '@vibesboard/contracts'
 import {
-  checkCompletion,
-  isNewCollectorConversation
-} from '@vibesboard/ai/chat-completion-check'
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogAction,
+  AlertDialogCancel
+} from '@/components/ui/alert-dialog'
 import { cn } from '@vibesboard/utils'
 import { ChatList } from '@/components/chat-list'
+import { AppointmentPicker } from './appointment-picker'
 import { ChatPanel } from '@/components/chat-panel'
 import {
   ChatErrorBanner,
@@ -33,7 +41,7 @@ const COMPLETION_MARKERS = {
   COLLECTION_COMPLETE: '[COLLECTION_COMPLETE]',
   INFO_COMPLETE: '[INFO_COMPLETE]',
   CHAT_COMPLETE_REGEX: /<!--CHAT_COMPLETE:\s*(\{[\s\S]*?\})\s*-->/,
-  SUGGESTIONS_REGEX: /<!--SUGGESTIONS:\s*(\{[\s\S]*?\})-->/g,
+  SUGGESTIONS_REGEX: replyMarker,
   AGENT_HANDOFF_REGEX: /<!--AGENT_HANDOFF:(\{.*?\})-->/,
   HANDOFF_TO_AGENT_MARKER: /\[HANDOFF_TO_AGENT:[a-zA-Z0-9_-]+\]/
 }
@@ -55,7 +63,6 @@ interface AgentChatProps {
   initialMessages?: Message[]
   className?: string
   onChatComplete?: (messages?: Message[], conversationId?: string) => void
-  onClose?: () => void
   agentAvatarGradient?: string
   agentAvatarInitial?: string
   agentLogoUrl?: string | null
@@ -75,7 +82,6 @@ export function AgentChat({
   initialMessages,
   className,
   onChatComplete,
-  onClose,
   agentAvatarGradient = 'from-violet-400 to-purple-500',
   agentAvatarInitial = 'A',
   agentLogoUrl,
@@ -89,30 +95,21 @@ export function AgentChat({
   const [agentMode, setAgentMode] = useState<AgentMode>(
     agent.mode || 'provider'
   )
-  const [maxResponses, setMaxResponses] = useState<number | null>(
-    agent.maxResponses ?? null
-  )
-  const [remainingResponses, setRemainingResponses] = useState<number | null>(
-    null
-  )
-  const remainingResponsesRef = useRef<number | null>(null)
+  const [closing, setClosing] = useState(false)
+  const [closeError, setCloseError] = useState(false)
+  const [sessionLimitReached, setSessionLimitReached] = useState(false)
   const [isAgentDisabled, setIsAgentDisabled] = useState(
     !!(
       agent.maxAgentResponses &&
       (agent.totalResponseCount ?? 0) >= agent.maxAgentResponses
     )
   )
-  const [isChatComplete, setIsChatComplete] = useState(isAgentDisabled)
+  const repliesBlocked = isAgentDisabled || sessionLimitReached
   const [chatError, setChatError] = useState<ChatError | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
-  const hasAutoTriggered = useRef(false)
-  const isCorrecting = useRef(false)
-  const responseFailed = useRef(false)
 
   // Handoff state
   const [handoffChain, setHandoffChain] = useState<HandoffChainEntry[]>([])
-  const [activeAgentId, setActiveAgentId] = useState(agent.id)
-  const [activeAgentName, setActiveAgentName] = useState(agent.name)
   const [handoffAgentId, setHandoffAgentId] = useState<string | undefined>()
   const handoffProcessedRef = useRef<Set<string>>(new Set())
 
@@ -123,63 +120,24 @@ export function AgentChat({
     () => initialConversationId ?? nanoid(),
     [initialConversationId]
   )
-  const defaultGreeting =
-    agent.mode === 'collector'
-      ? 'Hi! I have a few questions for you.'
-      : 'Hi! How can I help you today?'
-
-  // For collector mode new conversations, start empty so typing indicator shows
-  // while the LLM generates the combined greeting + first question
-  const isNewCollectorChat = isNewCollectorConversation(
-    agent.mode,
-    initialConversationId,
-    initialMessages
-  )
-
-  const defaultInitialMessages: Message[] = useMemo(
-    () =>
-      isNewCollectorChat
-        ? []
-        : [
-            {
-              // Derived from `chatKey` rather than a fresh `nanoid()`: the id
-              // still changes when the chat does, but is now stable across
-              // re-renders of the same chat — and `chatKey` becomes a genuine
-              // dependency instead of one listed purely to bust this memo.
-              id: `${chatKey}-greeting`,
-              role: 'assistant',
-              content: agent.greetingText || defaultGreeting
-            }
-          ],
-    [chatKey, agent.greetingText, defaultGreeting, isNewCollectorChat]
-  )
-  const messagesToUse = useMemo(
-    () =>
-      initialMessages && initialMessages.length > 0
-        ? initialMessages
-        : defaultInitialMessages,
-    [initialMessages, defaultInitialMessages]
-  )
-
-  // Check for completion signals in messages
-  const checkForCompletion = useCallback(
-    (messagesArr: Message[]) => {
-      const result = checkCompletion({
-        messages: messagesArr,
-        isAgentDisabled,
-        remainingResponses: remainingResponsesRef.current,
-        isCorrecting: isCorrecting.current
-      })
-      if (result.shouldClearCorrecting) {
-        isCorrecting.current = false
+  // Opening a chat is a local read in both modes. The first request comes
+  // from the visitor and carries this greeting as conversation context.
+  const messagesToUse = useMemo<Message[]>(() => {
+    if (initialMessages?.length) return initialMessages
+    return [
+      {
+        id: `${chatKey}-greeting`,
+        role: 'assistant',
+        content:
+          agent.greetingText ||
+          (agent.mode === 'collector'
+            ? 'Hi! What would you like to share?'
+            : 'Hi! How can I help you today?')
       }
-      if (result.shouldComplete) {
-        setIsChatComplete(true)
-      }
-    },
-    [isAgentDisabled]
-  )
+    ]
+  }, [initialMessages, chatKey, agent.greetingText, agent.mode])
 
+  const responseFailed = useRef(false)
   const {
     messages: rawMessages,
     append,
@@ -220,7 +178,6 @@ export function AgentChat({
             // banner and disables the composer, so it is not an error.
             if (status === 403 && data?.code === 'AGENT_LIMIT_REACHED') {
               setIsAgentDisabled(true)
-              setIsChatComplete(true)
               return
             }
             setChatError(chatErrorFromResponse(status, data))
@@ -239,16 +196,10 @@ export function AgentChat({
       if (modeHeader) {
         setAgentMode(modeHeader)
       }
-      const maxRespHeader = response.headers.get('x-max-responses')
-      if (maxRespHeader) {
-        setMaxResponses(parseInt(maxRespHeader, 10) || null)
-      }
-      const remainingRespHeader = response.headers.get('x-remaining-responses')
-      if (remainingRespHeader !== null && remainingRespHeader !== '') {
-        const val = parseInt(remainingRespHeader, 10)
-        remainingResponsesRef.current = val
-        setRemainingResponses(val)
-      }
+      const remaining = response.headers.get('x-remaining-responses')
+      setSessionLimitReached(
+        remaining !== null && remaining !== '' && Number(remaining) <= 0
+      )
       const maxAgentRespHeader = response.headers.get('x-max-agent-responses')
       const totalRespHeader = response.headers.get('x-total-response-count')
       if (maxAgentRespHeader && totalRespHeader) {
@@ -256,21 +207,8 @@ export function AgentChat({
         const totalResp = parseInt(totalRespHeader, 10)
         if (maxAgent && totalResp >= maxAgent) {
           setIsAgentDisabled(true)
-          setIsChatComplete(true)
         }
       }
-      // Track which agent responded
-      const agentIdHeader = response.headers.get('x-agent-id')
-      const agentNameHeader = response.headers.get('x-agent-name')
-      if (agentIdHeader) {
-        setActiveAgentId(agentIdHeader)
-      }
-      if (agentNameHeader) {
-        setActiveAgentName(agentNameHeader)
-      }
-    },
-    onFinish(_message: unknown) {
-      // Completion detection is handled in useEffect
     },
     onError(_error: Error) {
       // The server answered with a reason, which onResponse already shows.
@@ -297,24 +235,6 @@ export function AgentChat({
     },
     [append]
   )
-
-  // Auto-trigger first AI question in collector mode for new conversations
-  useEffect(() => {
-    if (
-      agent.mode === 'collector' &&
-      !initialConversationId &&
-      (!initialMessages || initialMessages.length === 0) &&
-      !hasAutoTriggered.current &&
-      !isLoading
-    ) {
-      hasAutoTriggered.current = true
-      append({
-        id: `${AUTO_START_PREFIX}${nanoid()}`,
-        role: 'user',
-        content: 'Hi'
-      })
-    }
-  }, [agent.mode, initialConversationId, initialMessages, isLoading, append])
 
   // Detect agent handoff markers and trigger continuation
   useEffect(() => {
@@ -347,8 +267,6 @@ export function AgentChat({
           ...prev,
           { agentId: meta.targetAgentId, agentName: meta.targetAgentName }
         ])
-        setActiveAgentId(meta.targetAgentId)
-        setActiveAgentName(meta.targetAgentName)
         setHandoffAgentId(meta.targetAgentId)
 
         // Auto-send a continuation message to trigger the target agent,
@@ -423,7 +341,7 @@ export function AgentChat({
 
   const quickSuggestions = useMemo(() => {
     if (quickSuggestionsMode === 'off') return []
-    if (isLoading || isChatComplete) return []
+    if (isLoading || repliesBlocked) return []
     if (input.trim().length) return []
 
     const lastAssistant = [...rawMessages]
@@ -431,34 +349,8 @@ export function AgentChat({
       .find(m => m.role === 'assistant' && typeof m.content === 'string')
 
     const content = lastAssistant?.content ?? ''
-    const match = content.match(/<!--SUGGESTIONS:\s*(\{[\s\S]*?\})-->/)
-    if (!match) return []
-
-    let parsed: unknown = null
-    try {
-      parsed = JSON.parse(match[1])
-    } catch {
-      return []
-    }
-
-    const suggestionsRaw = Array.isArray((parsed as any)?.suggestions)
-      ? ((parsed as any).suggestions as unknown[])
-      : []
-
-    const seen = new Set<string>()
-    const suggestions: string[] = []
-    for (const entry of suggestionsRaw) {
-      if (typeof entry !== 'string') continue
-      const value = entry.trim()
-      if (!value) continue
-      if (value.length > 80) continue
-      if (seen.has(value)) continue
-      seen.add(value)
-      suggestions.push(value)
-      if (suggestions.length >= quickSuggestionsCount) break
-    }
-
-    if (suggestions.length < 3) return []
+    const suggestions = replySuggestions(content, quickSuggestionsCount)
+    if (!suggestions.length) return []
 
     if (quickSuggestionsMode === 'always') {
       return suggestions
@@ -492,19 +384,9 @@ export function AgentChat({
     rawMessages,
     agentMode,
     isLoading,
-    isChatComplete,
+    repliesBlocked,
     input
   ])
-
-  // Check for completion whenever messages change
-  useEffect(() => {
-    if (!isLoading && rawMessages.length > 0) {
-      const frame = window.requestAnimationFrame(() => {
-        checkForCompletion(rawMessages)
-      })
-      return () => window.cancelAnimationFrame(frame)
-    }
-  }, [rawMessages, isLoading, checkForCompletion])
 
   const lastMessageContent = messages[messages.length - 1]?.content ?? ''
 
@@ -525,24 +407,6 @@ export function AgentChat({
     return () => window.cancelAnimationFrame(frame)
   }, [messages.length, lastMessageContent, isLoading])
 
-  const handleChatComplete = useCallback(() => {
-    onChatComplete?.(messages, conversationId)
-  }, [onChatComplete, messages, conversationId])
-
-  const handleCorrection = useCallback(() => {
-    isCorrecting.current = true
-    setIsChatComplete(false)
-    append({
-      id: nanoid(),
-      role: 'user',
-      content: 'I need to correct one of my previous answers.'
-    })
-  }, [append])
-
-  const handleEndConversation = useCallback(() => {
-    setIsChatComplete(true)
-  }, [])
-
   return (
     <div
       className={cn(
@@ -550,6 +414,65 @@ export function AgentChat({
         className
       )}
     >
+      {onChatComplete && (
+        <AlertDialogContent className="max-w-sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Close this chat?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {input.trim()
+                ? 'Your unsent message will be lost.'
+                : 'You can start a new conversation anytime.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {closeError && (
+            <p role="alert" className="text-sm text-destructive">
+              Could not close the chat. Please try again.
+            </p>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={closing}
+              onClick={() => setCloseError(false)}
+            >
+              Keep chatting
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={closing || isLoading}
+              onClick={async event => {
+                event.preventDefault()
+                setClosing(true)
+                setCloseError(false)
+                try {
+                  if (conversationId) {
+                    const res = await fetch(
+                      `/api/public/agents/${agent.id}/conversations/${conversationId}`,
+                      {
+                        method: 'PATCH',
+                        headers: {
+                          ...requestHeaders,
+                          'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({ action: 'close' })
+                      }
+                    )
+                    if (!res.ok) throw new Error('Close failed')
+                  }
+                  onChatComplete(messages, conversationId)
+                } catch {
+                  setClosing(false)
+                  setCloseError(true)
+                }
+              }}
+            >
+              {isLoading
+                ? 'Finishing reply…'
+                : closing
+                  ? 'Closing…'
+                  : 'End chat'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      )}
       {/* Handoff breadcrumb trail */}
       {handoffChain.length > 0 && (
         <div className="row-start-1 flex items-center gap-1 border-b border-border bg-bg-surface px-4 py-2 text-xs text-text-secondary">
@@ -610,6 +533,17 @@ export function AgentChat({
             />
           </div>
         )}
+        {agent.appointments &&
+          endpoint.startsWith('/api/public/') &&
+          !handoffAgentId &&
+          !repliesBlocked && (
+            <AppointmentPicker
+              agentId={agent.id}
+              config={agent.appointments}
+              embed={embed}
+              disabled={isLoading}
+            />
+          )}
         <ChatPanel
           isLoading={isLoading}
           stop={stop}
@@ -618,14 +552,8 @@ export function AgentChat({
           messages={messages}
           input={input}
           setInput={setInput}
-          isChatComplete={isChatComplete}
           isAgentDisabled={isAgentDisabled}
-          agentMode={agentMode}
-          agentName={activeAgentName}
-          onChatComplete={handleChatComplete}
-          onClose={onClose}
-          onCorrect={handleCorrection}
-          onEndConversation={handleEndConversation}
+          sessionLimitReached={sessionLimitReached}
           quickSuggestions={quickSuggestions}
         />
       </div>

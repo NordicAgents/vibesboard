@@ -41,7 +41,9 @@ describe('getGoogleAuthUrl', () => {
     expect(parsed.searchParams.get('prompt')).toBe('consent')
     expect(parsed.searchParams.get('state')).toBe('opaque-state')
     const scope = parsed.searchParams.get('scope') ?? ''
-    expect(scope).toContain('https://www.googleapis.com/auth/calendar')
+    expect(scope.split(' ')).not.toContain('https://www.googleapis.com/auth/calendar')
+    expect(scope).toContain('calendar.calendarlist.readonly')
+    expect(scope).toContain('calendar.events.freebusy')
     expect(scope).toContain('https://www.googleapis.com/auth/calendar.events')
     expect(scope).toContain('https://www.googleapis.com/auth/userinfo.email')
   })

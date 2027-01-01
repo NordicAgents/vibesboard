@@ -22,6 +22,7 @@ import {
   CardTitle,
   CardDescription
 } from '@/components/ui/card'
+import { AnonymousChatSwitch } from './anonymous-chat-switch'
 import { Switch } from '@/components/ui/switch'
 import { IconExternalLink, IconTrash } from '@/components/ui/icons'
 import { QrCode } from '@/components/qr-code'
@@ -29,7 +30,6 @@ import { ToolsFilesManager } from '@/components/agents/tools-files-manager'
 import { FeatureGate } from '@/components/tenants/feature-gate-client'
 import { AgentHooksSettings } from '@/components/agents/agent-hooks-settings'
 import { AgentEmbedSettings } from '@/components/agents/agent-embed-settings'
-import { AgentRetrievalSettings } from '@/components/agents/agent-retrieval-settings'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -174,7 +174,7 @@ export function AgentRightbar({
     <aside className={className} aria-label="Agent details sidebar">
       <div className="mb-2 flex items-center justify-between">
         <div>
-          <p className="text-xs uppercase text-muted-foreground">Agent</p>
+          <p className="text-xs text-muted-foreground uppercase">Agent</p>
           <h2 className="text-lg font-semibold">{agent.name}</h2>
           {!canEdit && (
             <p className="mt-1 text-xs text-muted-foreground">
@@ -183,7 +183,7 @@ export function AgentRightbar({
           )}
         </div>
       </div>
-      <div className="sticky top-0 z-20 mb-4 flex justify-end border-b bg-background/95 pb-3 pt-1 backdrop-blur supports-[backdrop-filter]:bg-background/75">
+      <div className="sticky top-0 z-20 mb-4 flex justify-end border-b bg-background/95 pt-1 pb-3 backdrop-blur supports-[backdrop-filter]:bg-background/75">
         <Button
           onClick={handleSaveAll}
           disabled={saving || !hasChanges || !canEdit}
@@ -228,13 +228,7 @@ export function AgentRightbar({
               </p>
             </div>
             <div className="flex items-center justify-between rounded-md border p-3">
-              <div>
-                <p className="text-sm font-medium">Allow anonymous chat</p>
-                <p className="text-xs text-muted-foreground">
-                  Require sign-in when disabled.
-                </p>
-              </div>
-              <Switch
+              <AnonymousChatSwitch
                 checked={allowAnonymous}
                 disabled={saving || !canEdit}
                 onCheckedChange={setAllowAnonymous}
@@ -511,13 +505,6 @@ export function AgentRightbar({
         <ToolsFilesManager
           agent={agent}
           onUpdate={() => router.refresh()}
-          canEdit={canEdit}
-        />
-
-        {/* File Retrieval Strategy */}
-        <AgentRetrievalSettings
-          agentId={agent.id}
-          current={agent.retrievalStrategy ?? 'direct'}
           canEdit={canEdit}
         />
 

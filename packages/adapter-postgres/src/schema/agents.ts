@@ -66,6 +66,7 @@ type AgentCalendarAvailabilityConfig = {
   enabled: boolean
   calendarConnectionId: string | null
   calendarId?: string | null
+  timezone?: string
   resourceName?: string
 }
 

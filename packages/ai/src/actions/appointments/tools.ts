@@ -1,11 +1,20 @@
 // lib/agent/actions/appointments/tools.ts
 import { type CalendarConnectionDocument } from '@vibesboard/contracts'
-import { createProvider } from '@vibesboard/scheduling/providers'
-import { getCalendarConnection, getValidAccessToken } from '@vibesboard/scheduling/connections'
 import {
+  createProvider,
+  type SchedulingProvider
+} from '@vibesboard/scheduling/providers'
+import {
+  getCalendarConnection,
+  getValidAccessToken
+} from '@vibesboard/scheduling/connections'
+import {
+  withCalendarLock,
+  hasAppointmentOverlap,
   upsertBooking,
   findActiveBookingByAttendee,
   setBookingStatus,
+  listVisitorBookings
 } from '@vibesboard/scheduling/bookings'
 import { formatSlotDisplay, localDate, wallClockToInstant } from '../shared/calendar.ts'
 import type { RegisteredTool } from '@vibesboard/ai/tools/base'
@@ -13,10 +22,40 @@ import type { VibeAgent } from '@vibesboard/contracts'
 import type { ActionContext } from '../types.ts'
 import type { AppointmentsConfig } from './types.ts'
 
-interface AppointmentsToolContext {
+interface AppointmentsToolContext extends Pick<
+  ActionContext,
+  'visitor' | 'appointmentId' | 'onAppointmentChange'
+> {
   agent: VibeAgent
   connection: CalendarConnectionDocument
   config: AppointmentsConfig
+}
+
+const unavailable =
+  'This time is unavailable. Check availability and offer another time.'
+
+async function slotTaken(
+  ctx: AppointmentsToolContext,
+  db: Parameters<typeof hasAppointmentOverlap>[0],
+  provider: SchedulingProvider,
+  startTime: string,
+  endTime: string,
+  moving?: { id: string; externalEventId: string }
+) {
+  const buffer = Math.max(0, ctx.config.bufferMinutes ?? 0) * 60000
+  const start = new Date(Date.parse(startTime) - buffer)
+  const end = new Date(Date.parse(endTime) + buffer)
+  if (!(start < end)) throw new Error('Invalid appointment time')
+  return (
+    (await hasAppointmentOverlap(
+      db,
+      ctx.agent.tenantId!,
+      ctx.connection.id,
+      start,
+      end,
+      moving?.id
+    )) || (await provider.hasConflict(start, end, moving?.externalEventId))
+  )
 }
 
 interface ParsedBookingArgs {
@@ -39,8 +78,13 @@ function deriveBookingFields(
   args: Record<string, unknown>,
   ctx: AppointmentsToolContext,
   startTime: string,
-  attendeeName: string,
-): { durationMinutes: number; endTime: string; title: string; description?: string } {
+  attendeeName: string
+): {
+  durationMinutes: number
+  endTime: string
+  title: string
+  description?: string
+} {
   const validDuration =
     typeof args.duration_minutes === 'number' && args.duration_minutes > 0
   const durationMinutes = validDuration
@@ -63,7 +107,7 @@ function deriveBookingFields(
 
 function parseBookingArgs(
   args: Record<string, unknown>,
-  ctx: AppointmentsToolContext,
+  ctx: AppointmentsToolContext
 ): string | ParsedBookingArgs {
   const requestedStart = String(args.start_time ?? '').trim()
   const attendeeName = String(args.attendee_name ?? '').trim()
@@ -131,14 +175,16 @@ async function rejectUnavailable(
   const open = slots
     .slice(0, 8)
     .map(slot => formatSlotDisplay(slot.start, ctx.config.timezone))
-  return `NOT booked: ${formatSlotDisplay(startTime, ctx.config.timezone)} is not available. ${
+  return `NOT booked: ${formatSlotDisplay(startTime, ctx.config.timezone)} is unavailable. ${
     open.length
       ? `Open times that day: ${open.join('; ')}.`
       : 'Nothing is open that day; try another date.'
   }`
 }
 
-function buildCheckAvailabilityTool(ctx: AppointmentsToolContext): RegisteredTool {
+function buildCheckAvailabilityTool(
+  ctx: AppointmentsToolContext
+): RegisteredTool {
   return {
     function: {
       name: 'check_availability',
@@ -179,14 +225,13 @@ function buildCheckAvailabilityTool(ctx: AppointmentsToolContext): RegisteredToo
         }
 
         const formatted = slots
-          .slice(0, 8) // cap display to 8 slots
           .map(
             (slot, i) =>
               `${i + 1}. ${formatSlotDisplay(slot.start, ctx.config.timezone)} — ${formatSlotDisplay(slot.end, ctx.config.timezone)}`
           )
           .join('\n')
 
-        return `Available ${durationMinutes}-minute slots on ${date}:\n${formatted}\n\n${slots.length > 8 ? `(${slots.length - 8} more slots available)` : ''}`
+        return `Available ${durationMinutes}-minute slots on ${date}:\n${formatted}`
       } catch (error) {
         return `Error checking availability: ${error instanceof Error ? error.message : 'Unknown error'}`
       }
@@ -194,7 +239,9 @@ function buildCheckAvailabilityTool(ctx: AppointmentsToolContext): RegisteredToo
   }
 }
 
-function buildBookAppointmentTool(ctx: AppointmentsToolContext): RegisteredTool {
+function buildBookAppointmentTool(
+  ctx: AppointmentsToolContext
+): RegisteredTool {
   return {
     function: {
       name: 'book_appointment',
@@ -246,62 +293,85 @@ function buildBookAppointmentTool(ctx: AppointmentsToolContext): RegisteredTool 
           parsed.startTime
         )
         if (existing) {
+          if (ctx.visitor && existing.conversationId !== ctx.visitor.conversationId) return unavailable
           return `Already booked: ${formatSlotDisplay(existing.startTime, ctx.config.timezone)} for ${existing.attendeeName}.`
         }
 
-        const unavailable = await rejectUnavailable(
+        const rejection = await rejectUnavailable(
           ctx,
           parsed.startTime,
           parsed.durationMinutes
         )
-        if (unavailable) return unavailable
+        if (rejection) return rejection
 
         const accessToken = await getValidAccessToken(ctx.connection)
         const provider = createProvider(ctx.connection, accessToken)
+        return await withCalendarLock(
+          ctx.agent.tenantId!,
+          ctx.connection.id,
+          async db => {
+            if (
+              await slotTaken(
+                ctx,
+                db,
+                provider,
+                parsed.startTime,
+                parsed.endTime
+              )
+            )
+              return unavailable
+            const result = await provider.createEvent({
+              title: parsed.title,
+              startTime: parsed.startTime,
+              endTime: parsed.endTime,
+              attendeeEmail: parsed.attendeeEmail,
+              attendeeName: parsed.attendeeName,
+              description: parsed.description,
+              timezone: ctx.config.timezone,
+              createMeetLink: ctx.config.createMeetLink
+            })
 
-        const result = await provider.createEvent({
-          title: parsed.title,
-          startTime: parsed.startTime,
-          endTime: parsed.endTime,
-          attendeeEmail: parsed.attendeeEmail,
-          attendeeName: parsed.attendeeName,
-          description: parsed.description,
-          timezone: ctx.config.timezone,
-          createMeetLink: ctx.config.createMeetLink
-        })
+            // Idempotent on (agent, start, email): a timeout-retry returns the
+            // pre-existing active booking instead of creating a duplicate.
+            const booking = await upsertBooking(
+              {
+                tenantId: ctx.agent.tenantId!,
+                agentId: ctx.agent.id,
+                calendarConnectionId: ctx.connection.id,
+                conversationId: ctx.visitor?.conversationId,
+                provider: ctx.connection.provider,
+                externalEventId: result.eventId,
+                title: parsed.title,
+                startTime: parsed.startTime,
+                endTime: parsed.endTime,
+                timezone: ctx.config.timezone,
+                attendeeName: parsed.attendeeName,
+                attendeeEmail: parsed.attendeeEmail,
+                description: parsed.description,
+                meetLink: result.meetLink
+              },
+              db
+            )
 
-        // Idempotent on (agent, start, email): a timeout-retry returns the
-        // pre-existing active booking instead of creating a duplicate.
-        const booking = await upsertBooking({
-          tenantId: ctx.agent.tenantId!,
-          agentId: ctx.agent.id,
-          calendarConnectionId: ctx.connection.id,
-          provider: ctx.connection.provider,
-          externalEventId: result.eventId,
-          title: parsed.title,
-          startTime: parsed.startTime,
-          endTime: parsed.endTime,
-          timezone: ctx.config.timezone,
-          attendeeName: parsed.attendeeName,
-          attendeeEmail: parsed.attendeeEmail,
-          description: parsed.description,
-          meetLink: result.meetLink
-        })
+            ctx.onAppointmentChange?.(booking.id)
+            // Format confirmation from the persisted booking (new or pre-existing).
+            const lines = [
+              `Appointment booked successfully!`,
+              `Title: ${booking.title}`,
+              `Time: ${formatSlotDisplay(booking.startTime, ctx.config.timezone)}`,
+              `Duration: ${parsed.durationMinutes} minutes`,
+              `Attendee: ${booking.attendeeName} (${booking.attendeeEmail})`
+            ]
+            if (booking.meetLink) {
+              lines.push(`Google Meet: ${booking.meetLink}`)
+            }
+            lines.push(
+              `A calendar invite has been sent to ${booking.attendeeEmail}.`
+            )
 
-        // Format confirmation from the persisted booking (new or pre-existing).
-        const lines = [
-          `Appointment booked successfully!`,
-          `Title: ${booking.title}`,
-          `Time: ${formatSlotDisplay(booking.startTime, ctx.config.timezone)}`,
-          `Duration: ${parsed.durationMinutes} minutes`,
-          `Attendee: ${booking.attendeeName} (${booking.attendeeEmail})`
-        ]
-        if (booking.meetLink) {
-          lines.push(`Google Meet: ${booking.meetLink}`)
-        }
-        lines.push(`A calendar invite has been sent to ${booking.attendeeEmail}.`)
-
-        return lines.join('\n')
+            return lines.join('\n')
+          }
+        )
       } catch (error) {
         return `Error booking appointment: ${error instanceof Error ? error.message : 'Unknown error'}`
       }
@@ -309,7 +379,9 @@ function buildBookAppointmentTool(ctx: AppointmentsToolContext): RegisteredTool 
   }
 }
 
-function buildRescheduleAppointmentTool(ctx: AppointmentsToolContext): RegisteredTool {
+function buildRescheduleAppointmentTool(
+  ctx: AppointmentsToolContext
+): RegisteredTool {
   return {
     function: {
       name: 'reschedule_appointment',
@@ -320,12 +392,12 @@ function buildRescheduleAppointmentTool(ctx: AppointmentsToolContext): Registere
         properties: {
           attendee_email: {
             type: 'string',
-            description: 'Email of the attendee whose appointment to reschedule.'
+            description:
+              'Email of the attendee whose appointment to reschedule.'
           },
           original_start_time: {
             type: 'string',
-            description:
-              'Original appointment start time in ISO 8601 format.'
+            description: 'Original appointment start time in ISO 8601 format.'
           },
           new_start_time: {
             type: 'string',
@@ -356,59 +428,91 @@ function buildRescheduleAppointmentTool(ctx: AppointmentsToolContext): Registere
       }
 
       try {
-        const booking = await findActiveBookingByAttendee(
-          ctx.agent.tenantId!,
-          ctx.agent.id,
-          attendeeEmail,
-          originalStartTime
-        )
-
-        if (!booking) {
-          return `No active appointment found for ${attendeeEmail} at ${formatSlotDisplay(originalStartTime, ctx.config.timezone)}.`
-        }
-
-        // Calculate new end time
-        const originalDuration =
-          new Date(booking.endTime).getTime() -
-          new Date(booking.startTime).getTime()
-        const durationMs =
-          typeof args.duration_minutes === 'number' && args.duration_minutes > 0
-            ? args.duration_minutes * 60_000
-            : originalDuration
-        const unavailable = await rejectUnavailable(
-          ctx,
-          newStartTime,
-          Math.round(durationMs / 60_000),
-          booking.externalEventId
-        )
-        if (unavailable) return unavailable
-        const newEndTime = new Date(
-          new Date(newStartTime).getTime() + durationMs
-        ).toISOString()
-
         const accessToken = await getValidAccessToken(ctx.connection)
         const provider = createProvider(ctx.connection, accessToken)
+        return await withCalendarLock(
+          ctx.agent.tenantId!,
+          ctx.connection.id,
+          async db => {
+            const booking = await findActiveBookingByAttendee(
+              ctx.agent.tenantId!,
+              ctx.agent.id,
+              attendeeEmail,
+              originalStartTime,
+              db
+            )
 
-        await provider.updateEvent(booking.externalEventId, {
-          startTime: newStartTime,
-          endTime: newEndTime,
-          timezone: ctx.config.timezone
-        })
+            if (
+              !booking ||
+              booking.calendarConnectionId !== ctx.connection.id ||
+              (ctx.appointmentId && booking.id !== ctx.appointmentId) ||
+              (ctx.visitor &&
+                !(
+                  await listVisitorBookings(
+                    ctx.agent.tenantId!,
+                    ctx.agent.id,
+                    ctx.visitor.externalId,
+                    db
+                  )
+                ).some(b => b.id === booking.id))
+            ) {
+              return `No active appointment found for ${attendeeEmail} at ${formatSlotDisplay(originalStartTime, ctx.config.timezone)}.`
+            }
 
-        // Update booking record
-        await setBookingStatus(ctx.agent.tenantId!, booking.id, {
-          status: 'rescheduled',
-          startTime: newStartTime,
-          endTime: newEndTime
-        })
+            // Calculate new end time
+            const originalDuration =
+              new Date(booking.endTime).getTime() -
+              new Date(booking.startTime).getTime()
+            const durationMs =
+              typeof args.duration_minutes === 'number' &&
+              args.duration_minutes > 0
+                ? args.duration_minutes * 60_000
+                : originalDuration
+            const newEndTime = new Date(
+              new Date(newStartTime).getTime() + durationMs
+            ).toISOString()
 
-        return [
-          `Appointment rescheduled successfully!`,
-          `Attendee: ${booking.attendeeName} (${attendeeEmail})`,
-          `New time: ${formatSlotDisplay(newStartTime, ctx.config.timezone)}`,
-          `Duration: ${Math.round(durationMs / 60_000)} minutes`,
-          `An updated calendar invite has been sent.`
-        ].join('\n')
+            const rejection = await rejectUnavailable(ctx, newStartTime, durationMs / 60000, booking.externalEventId)
+            if (rejection) return rejection
+            if (
+              await slotTaken(
+                ctx,
+                db,
+                provider,
+                newStartTime,
+                newEndTime,
+                booking
+              )
+            )
+              return unavailable
+            await provider.updateEvent(booking.externalEventId, {
+              startTime: newStartTime,
+              endTime: newEndTime,
+              timezone: ctx.config.timezone
+            })
+
+            // Update booking record
+            await setBookingStatus(
+              ctx.agent.tenantId!,
+              booking.id,
+              {
+                status: 'rescheduled',
+                startTime: newStartTime,
+                endTime: newEndTime
+              },
+              db
+            )
+
+            ctx.onAppointmentChange?.(booking.id)
+            return [
+              `Appointment rescheduled successfully!`,
+              `Attendee: ${booking.attendeeName} (${attendeeEmail})`,
+              `New time: ${formatSlotDisplay(newStartTime, ctx.config.timezone)}`,
+              `Duration: ${Math.round(durationMs / 60_000)} minutes`,
+              `An updated calendar invite has been sent.`
+            ].join('\n')
+          }
+        )
       } catch (error) {
         return `Error rescheduling appointment: ${error instanceof Error ? error.message : 'Unknown error'}`
       }
@@ -416,7 +520,9 @@ function buildRescheduleAppointmentTool(ctx: AppointmentsToolContext): Registere
   }
 }
 
-function buildCancelAppointmentTool(ctx: AppointmentsToolContext): RegisteredTool {
+function buildCancelAppointmentTool(
+  ctx: AppointmentsToolContext
+): RegisteredTool {
   return {
     function: {
       name: 'cancel_appointment',
@@ -449,37 +555,139 @@ function buildCancelAppointmentTool(ctx: AppointmentsToolContext): RegisteredToo
       }
 
       try {
-        const booking = await findActiveBookingByAttendee(
-          ctx.agent.tenantId!,
-          ctx.agent.id,
-          attendeeEmail,
-          startTime
-        )
-
-        if (!booking) {
-          return `No active appointment found for ${attendeeEmail} at ${formatSlotDisplay(startTime, ctx.config.timezone)}.`
-        }
-
         const accessToken = await getValidAccessToken(ctx.connection)
         const provider = createProvider(ctx.connection, accessToken)
+        return await withCalendarLock(
+          ctx.agent.tenantId!,
+          ctx.connection.id,
+          async db => {
+            const booking = await findActiveBookingByAttendee(
+              ctx.agent.tenantId!,
+              ctx.agent.id,
+              attendeeEmail,
+              startTime,
+              db
+            )
 
-        await provider.deleteEvent(booking.externalEventId)
+            if (
+              !booking ||
+              booking.calendarConnectionId !== ctx.connection.id ||
+              (ctx.appointmentId && booking.id !== ctx.appointmentId) ||
+              (ctx.visitor &&
+                !(
+                  await listVisitorBookings(
+                    ctx.agent.tenantId!,
+                    ctx.agent.id,
+                    ctx.visitor.externalId,
+                    db
+                  )
+                ).some(b => b.id === booking.id))
+            ) {
+              return `No active appointment found for ${attendeeEmail} at ${formatSlotDisplay(startTime, ctx.config.timezone)}.`
+            }
 
-        // Update booking record
-        await setBookingStatus(ctx.agent.tenantId!, booking.id, {
-          status: 'cancelled',
-          cancelledAt: new Date().toISOString()
-        })
+            await provider.deleteEvent(booking.externalEventId)
 
-        return [
-          `Appointment cancelled successfully.`,
-          `Title: ${booking.title}`,
-          `Was scheduled: ${formatSlotDisplay(booking.startTime, ctx.config.timezone)}`,
-          `Attendee: ${booking.attendeeName} (${attendeeEmail})`,
-          `A cancellation notice has been sent.`
-        ].join('\n')
+            // Update booking record
+            await setBookingStatus(
+              ctx.agent.tenantId!,
+              booking.id,
+              {
+                status: 'cancelled',
+                cancelledAt: new Date().toISOString()
+              },
+              db
+            )
+
+            ctx.onAppointmentChange?.(booking.id)
+            return [
+              `Appointment cancelled successfully.`,
+              `Title: ${booking.title}`,
+              `Was scheduled: ${formatSlotDisplay(booking.startTime, ctx.config.timezone)}`,
+              `Attendee: ${booking.attendeeName} (${attendeeEmail})`,
+              `A cancellation notice has been sent.`
+            ].join('\n')
+          }
+        )
       } catch (error) {
         return `Error cancelling appointment: ${error instanceof Error ? error.message : 'Unknown error'}`
+      }
+    }
+  }
+}
+
+function buildListAppointmentsTool(
+  ctx: AppointmentsToolContext
+): RegisteredTool {
+  return {
+    function: {
+      name: 'list_appointments',
+      description:
+        'List appointments for a specific date. Optionally filter by attendee email.',
+      parameters: {
+        type: 'object',
+        properties: {
+          date: {
+            type: 'string',
+            description:
+              'The date to list appointments for, in YYYY-MM-DD format.'
+          },
+          attendee_email: {
+            type: 'string',
+            description:
+              'Optional. Filter results to a specific attendee email.'
+          }
+        },
+        required: ['date']
+      }
+    },
+    execute: async args => {
+      const date = String(args.date ?? '').trim()
+      if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        return 'Please provide a valid date in YYYY-MM-DD format.'
+      }
+
+      const attendeeEmail = args.attendee_email
+        ? String(args.attendee_email).trim().toLowerCase()
+        : null
+
+      try {
+        if (!ctx.visitor) return 'Visitor session required.'
+        const bookings = (
+              await listVisitorBookings(
+                ctx.agent.tenantId!,
+                ctx.agent.id,
+                ctx.visitor.externalId
+              )
+            ).filter(
+              b =>
+                (!attendeeEmail ||
+                  b.attendeeEmail.toLowerCase() === attendeeEmail) &&
+                new Intl.DateTimeFormat('sv-SE', {
+                  timeZone: ctx.config.timezone
+                }).format(new Date(b.startTime)) === date
+            )
+
+
+        if (bookings.length === 0) {
+          const suffix = attendeeEmail ? ` for ${attendeeEmail}` : ''
+          return `No appointments found on ${date}${suffix}.`
+        }
+
+        const lines = [`Appointments on ${date}:`]
+        bookings.forEach((b, i) => {
+          const duration = Math.round(
+            (new Date(b.endTime).getTime() - new Date(b.startTime).getTime()) /
+              60_000
+          )
+          lines.push(
+            `${i + 1}. ${formatSlotDisplay(b.startTime, ctx.config.timezone)} (${duration} min) — ${b.title} | ${b.attendeeName} (${b.attendeeEmail})`
+          )
+        })
+
+        return lines.join('\n')
+      } catch (error) {
+        return `Error listing appointments: ${error instanceof Error ? error.message : 'Unknown error'}`
       }
     }
   }
@@ -489,28 +697,32 @@ function buildCancelAppointmentTool(ctx: AppointmentsToolContext): RegisteredToo
  * Build all appointment tools for an agent action with an active calendar connection.
  * Resolves the calendar connection from ctx.action.connectionId.
  */
-export async function buildAppointmentsTools(ctx: ActionContext): Promise<RegisteredTool[]> {
+export async function buildAppointmentsTools(
+  ctx: ActionContext
+): Promise<RegisteredTool[]> {
   const { agent, action } = ctx
 
   if (!action.connectionId) {
     return []
   }
 
-  const connection = await getCalendarConnection(agent.tenantId!, action.connectionId)
+  const connection = await getCalendarConnection(
+    agent.tenantId!,
+    action.connectionId
+  )
   if (!connection) {
     return []
   }
 
   const config = action.config as AppointmentsConfig
 
-  const toolCtx: AppointmentsToolContext = { agent, connection, config }
+  const toolCtx: AppointmentsToolContext = { ...ctx, agent, connection, config }
 
   return [
     buildCheckAvailabilityTool(toolCtx),
     buildBookAppointmentTool(toolCtx),
     buildRescheduleAppointmentTool(toolCtx),
-    // No tool lists appointments: anyone chatting could read every customer's
-    // name and email.
-    buildCancelAppointmentTool(toolCtx)
+    buildCancelAppointmentTool(toolCtx),
+    ...(toolCtx.visitor ? [buildListAppointmentsTool(toolCtx)] : [])
   ]
 }

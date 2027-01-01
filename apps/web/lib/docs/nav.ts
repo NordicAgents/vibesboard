@@ -50,7 +50,7 @@ export const DOCS_NAV: DocNavSection[] = [
     pages: [
       {
         slug: 'build/knowledge-base-rag',
-        title: 'Knowledge base & RAG',
+        title: 'Knowledge base',
         description:
           'Ground agents in your documents with retrieval-augmented generation.'
       },

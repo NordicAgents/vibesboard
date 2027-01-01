@@ -14,7 +14,7 @@ import {
   CardHeader,
   CardTitle
 } from '@/components/ui/card'
-import { Switch } from '@/components/ui/switch'
+import { AnonymousChatSwitch } from './anonymous-chat-switch'
 import { IconExternalLink } from '@/components/ui/icons'
 import { QrCode } from '@/components/qr-code'
 import { ToolsFilesDisplay } from '@/components/agents/tools-files-display'
@@ -62,10 +62,10 @@ export function AgentDashboard({ agent, share, canEdit }: AgentDashboardProps) {
   }
 
   return (
-    <div className="space-y-6 bg-beige-bg p-6 dark:bg-background md:p-8">
+    <div className="space-y-6 bg-beige-bg p-6 md:p-8 dark:bg-background">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="font-switzer text-sm uppercase tracking-wider text-gray-secondary">
+          <p className="font-switzer text-sm tracking-wider text-gray-secondary uppercase">
             Agent
           </p>
           <h1 className="font-switzer text-3xl font-bold text-black-primary dark:text-foreground">
@@ -89,7 +89,7 @@ export function AgentDashboard({ agent, share, canEdit }: AgentDashboardProps) {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="bg-beige-bg/30 flex items-center gap-2 rounded-2xl border border-black-10 p-3 text-sm">
+            <div className="flex items-center gap-2 rounded-2xl border border-black-10 bg-beige-bg/30 p-3 text-sm">
               <span className="truncate font-switzer text-black-primary">
                 {share.url}
               </span>
@@ -112,16 +112,8 @@ export function AgentDashboard({ agent, share, canEdit }: AgentDashboardProps) {
                 </Link>
               </Button>
             </div>
-            <div className="bg-beige-bg/30 flex items-center justify-between rounded-2xl border border-black-10 p-4">
-              <div>
-                <p className="font-switzer text-sm font-medium text-black-primary">
-                  Allow anonymous chat
-                </p>
-                <p className="font-switzer text-xs text-gray-secondary">
-                  Toggle to require sign in for public chats.
-                </p>
-              </div>
-              <Switch
+            <div className="flex items-center justify-between rounded-2xl border border-black-10 bg-beige-bg/30 p-4">
+              <AnonymousChatSwitch
                 checked={allowAnonymous}
                 disabled={isSaving || !canEdit}
                 onCheckedChange={value => {
@@ -147,7 +139,7 @@ export function AgentDashboard({ agent, share, canEdit }: AgentDashboardProps) {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <pre className="bg-beige-bg/30 whitespace-pre-wrap rounded-2xl p-4 font-switzer text-sm text-black-primary">
+          <pre className="rounded-2xl bg-beige-bg/30 p-4 font-switzer text-sm whitespace-pre-wrap text-black-primary">
             {agent.instructions}
           </pre>
         </CardContent>

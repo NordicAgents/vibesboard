@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { PageHeader } from '@/components/ui/page-header'
@@ -63,7 +64,7 @@ function GoogleCloudUrlBuilder({
         )}
       </button>
       {open && (
-        <div className="space-y-2 border-t border-border px-3 pb-3 pt-2">
+        <div className="space-y-2 border-t border-border px-3 pt-2 pb-3">
           <p className="text-muted-foreground">
             For Google Cloud MaaS models (e.g.{' '}
             <span className="font-mono">
@@ -103,7 +104,7 @@ function GoogleCloudUrlBuilder({
             />
           </div>
           {builtUrl && (
-            <div className="break-all rounded bg-muted px-2 py-1 font-mono text-[11px] text-muted-foreground">
+            <div className="rounded bg-muted px-2 py-1 font-mono text-[11px] break-all text-muted-foreground">
               {builtUrl}
             </div>
           )}
@@ -127,11 +128,7 @@ function GoogleCloudUrlBuilder({
 }
 
 type ProviderKind =
-  | 'openai'
-  | 'anthropic'
-  | 'openai_compatible'
-  | 'google'
-  | 'nvidia'
+  'openai' | 'anthropic' | 'openai_compatible' | 'google' | 'nvidia'
 
 interface LlmConfig {
   id: string
@@ -230,7 +227,7 @@ type LlmTask = 'chat' | 'embed' | 'agent_creator' | '*'
 
 const TASK_LABELS: Record<LlmTask, { label: string; description: string }> = {
   chat: { label: 'Chat', description: 'Agent conversations with users' },
-  embed: { label: 'Embeddings', description: 'File indexing and RAG search' },
+  embed: { label: 'Embeddings', description: 'File indexing and search' },
   agent_creator: {
     label: 'Agent Builder',
     description: 'The AI that helps you create agents'
@@ -1006,24 +1003,14 @@ export default function LlmProvidersPage() {
                     localhost, etc.). Use for on-device or LAN-deployed models.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={allowPrivateHosts}
+                <Switch
+                  aria-label="Allow private / local hosts"
+                  checked={allowPrivateHosts}
                   disabled={savingNetwork}
-                  onClick={() =>
-                    saveNetworkSettings({
-                      llmAllowPrivateHosts: !allowPrivateHosts
-                    })
+                  onCheckedChange={value =>
+                    saveNetworkSettings({ llmAllowPrivateHosts: value })
                   }
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors focus-visible:outline-none disabled:opacity-50 ${
-                    allowPrivateHosts ? 'bg-primary' : 'bg-input'
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none mt-0.5 inline-block size-5 rounded-full bg-white shadow-lg transition-transform ${allowPrivateHosts ? 'translate-x-5' : 'translate-x-0.5'}`}
-                  />
-                </button>
+                />
               </div>
 
               {/* Allowlist */}
@@ -1053,7 +1040,7 @@ export default function LlmProvidersPage() {
                     </span>
                   ))}
                   {hostAllowlist.length === 0 && (
-                    <span className="text-xs italic text-muted-foreground">
+                    <span className="text-xs text-muted-foreground italic">
                       No hosts allowlisted
                     </span>
                   )}

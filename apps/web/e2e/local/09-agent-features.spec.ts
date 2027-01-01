@@ -308,14 +308,14 @@ test.describe('Agent Modes', () => {
   })
 })
 
-// ─── 2. Tools (Web Fetch / File Search) ─────────────────────────────────────
+// ─── 2. Tools (Web Search / File Search) ─────────────────────────────────────
 
 test.describe('Agent Tools', () => {
   test('builtin:web_fetch persists on create and reads back', async ({
     request,
   }) => {
     const created = await createAgent(request, {
-      name: `E2E Web Fetch ${RUN}`,
+      name: `E2E Web Search ${RUN}`,
       allowAnonymous: true,
       tools: [{ id: 'builtin:web_fetch', type: 'builtin:web_fetch' }],
     })
@@ -326,7 +326,7 @@ test.describe('Agent Tools', () => {
     const fetched = await getAgent(request, created.id)
     expect(fetched.tools.map(t => t.type)).toEqual(['builtin:web_fetch'])
     expect(fetched.tools[0].id).toBe('builtin:web_fetch')
-    expect(fetched.tools[0].name).toBe('Web Fetch')
+    expect(fetched.tools[0].name).toBe('Web Search')
   })
 
   test('PATCH replaces the tool set and an empty array clears it', async ({
@@ -354,7 +354,7 @@ test.describe('Agent Tools', () => {
     page,
     request,
   }) => {
-    // Tools (Web Fetch, File search) live in the KNOWLEDGE tab, not Setup.
+    // Tools (Web Search, File search) live in the KNOWLEDGE tab, not Setup.
     const agent = await createAgent(request, {
       name: `E2E Tools UI ${RUN}`,
       tools: [{ id: 'builtin:web_fetch', type: 'builtin:web_fetch' }],
@@ -364,22 +364,18 @@ test.describe('Agent Tools', () => {
     await expect(page).not.toHaveURL(/sign-in/)
 
     const panel = page.getByRole('tabpanel')
-    await expect(panel.getByText('Tools & Files', { exact: true })).toBeVisible({
+    await expect(panel.getByText('Agent knowledge', { exact: true })).toBeVisible({
       timeout: 20_000,
     })
-    await expect(panel.getByText('Web Fetch', { exact: true })).toBeVisible()
-    await expect(panel.getByText('File search', { exact: true })).toBeVisible()
-    await expect(panel.getByRole('button', { name: 'Save Tools' })).toBeVisible()
+    await expect(panel.getByText('Web Search', { exact: true })).toBeVisible()
+    await expect(panel.getByText('File search', { exact: true })).toHaveCount(0)
+    await expect(panel.getByRole('button', { name: 'Save Tools' })).toHaveCount(0)
+    await expect(panel.getByRole('button', { name: 'Add link' })).toBeVisible()
     await expect(panel.getByRole('button', { name: 'Upload Files' })).toBeVisible()
 
-    // deriveToolToggles(agent.tools) drives both switches (tools-files-manager
-    // .tsx:52-54) and they render in this order: Web Fetch, then File search.
-    // Asserting the states — not just their presence — is what makes this fail
-    // if the saved tools stop reaching the component.
     const switches = panel.getByRole('switch')
-    await expect(switches).toHaveCount(2)
+    await expect(switches).toHaveCount(1)
     await expect(switches.nth(0)).toHaveAttribute('aria-checked', 'true')
-    await expect(switches.nth(1)).toHaveAttribute('aria-checked', 'false')
 
     // Proof the knowledge panel replaced the setup panel rather than sitting
     // alongside it (Radix unmounts inactive tab content).
@@ -389,7 +385,7 @@ test.describe('Agent Tools', () => {
   test('public chat on a web-fetch agent streams the stubbed reply', async ({
     request,
   }) => {
-    const name = `E2E Web Fetch Chat ${RUN}`
+    const name = `E2E Web Search Chat ${RUN}`
     const agent = await createAgent(request, {
       name,
       allowAnonymous: true,
@@ -754,9 +750,8 @@ test.describe('Embeddings & Knowledge Base', () => {
     await expect(panel.getByText(ragFileName, { exact: true })).toBeVisible()
     // This agent was created with builtin:file_search and no web tool.
     const switches = panel.getByRole('switch')
-    await expect(switches).toHaveCount(2)
+    await expect(switches).toHaveCount(1)
     await expect(switches.nth(0)).toHaveAttribute('aria-checked', 'false')
-    await expect(switches.nth(1)).toHaveAttribute('aria-checked', 'true')
   })
 })
 

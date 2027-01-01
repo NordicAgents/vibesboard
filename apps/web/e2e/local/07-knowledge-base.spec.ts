@@ -20,7 +20,7 @@
  *   - GET /files/download-url round-trips the uploaded bytes; 403/400 negatives
  *   - POST /reembed reports 0 with no indexed files and re-indexes when there is
  *     one
- *   - The Knowledge tab deep-link selects the tab, renders the Tools & Files
+ *   - The Knowledge tab deep-link selects the tab, renders the Agent knowledge
  *     card, lists agents.fileKeys with download/delete controls, and offers an
  *     enabled Upload Files button
  *
@@ -624,7 +624,7 @@ test.describe('Knowledge Base — re-embed', () => {
 // ─── UI ──────────────────────────────────────────────────────────────────────
 
 test.describe('Knowledge Base — UI', () => {
-  test('the ?tab=knowledge deep link selects the tab and renders the Tools & Files card', async ({
+  test('the ?tab=knowledge deep link selects the tab and renders the Agent knowledge card', async ({
     page
   }) => {
     await page.goto(`/agents/${sharedAgentId}?tab=knowledge`)
@@ -637,12 +637,21 @@ test.describe('Knowledge Base — UI', () => {
     await expect(knowledgeTab).toHaveAttribute('aria-selected', 'true')
 
     // Rendered only by ToolsFilesManager (components/agents/tools-files-manager.tsx).
-    await expect(page.getByText('Tools & Files', { exact: true })).toBeVisible()
+    await expect(page.getByText('Agent knowledge', { exact: true })).toBeVisible()
     await expect(
-      page.getByText('Drag and drop files here, or click Upload Files', {
+      page.getByText('Drop files here or choose Upload Files', {
         exact: true
       })
     ).toBeVisible()
+  })
+
+  test('simple dashboard opens the knowledge editor without an extra save', async ({page}) => {
+    await page.goto(`/agents/${sharedAgentId}?tab=setup`)
+    await page.getByRole('button', {name:'Simple view'}).click()
+    await page.getByRole('button', {name:/Knowledge Add files/}).click()
+    await expect(page.getByRole('heading', {name:'Agent knowledge'})).toBeVisible()
+    await expect(page.getByRole('button', {name:'Save Changes'})).toHaveCount(0)
+    await expect(page.getByRole('link', {name:/Try chat/})).toBeVisible()
   })
 
   test('the knowledge tab lists the agent files and offers an enabled upload button', async ({

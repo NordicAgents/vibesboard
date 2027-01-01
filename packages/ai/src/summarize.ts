@@ -13,16 +13,14 @@ export async function summarizeConversation(
   messages: Message[],
   tenantId?: string
 ): Promise<string | null> {
-  // ai v4's Message role union is system | user | assistant | data; the chat
-  // completion APIs only accept the first three, so anything else (currently
-  // just 'data') is folded into 'assistant'.
-  const CHAT_ROLES = ['system', 'user', 'assistant'] as const
-  const recent = messages.slice(-8).map(message => ({
-    role: (CHAT_ROLES as readonly string[]).includes(message.role)
-      ? (message.role as (typeof CHAT_ROLES)[number])
-      : ('assistant' as const),
-    content: truncate(message.content, 500)
-  }))
+  // Keep the transcript as data. Gemini rejects a final assistant turn.
+  const transcript = messages.slice(-8)
+    .map(message => `${message.role.toUpperCase()}: ${truncate(message.content, 500)}`)
+    .join('\n\n')
+  const input = [
+    { role: 'system' as const, content: SUMMARY_SYSTEM_PROMPT },
+    { role: 'user' as const, content: transcript }
+  ]
 
   try {
     // Prefer tenant BYO-LLM config
@@ -31,7 +29,7 @@ export async function summarizeConversation(
       if (spec) {
         const { text } = await generateText({
           model: await buildTenantProviderModel(tenantId, spec),
-          messages: [{ role: 'system', content: SUMMARY_SYSTEM_PROMPT }, ...recent],
+          messages: input,
           maxOutputTokens: 60,
           temperature: 0.2,
         })
@@ -43,9 +41,7 @@ export async function summarizeConversation(
     if (!process.env.OPENAI_API_KEY) return null
 
     if (isResponsesModel(OPENAI_CHAT_MODEL)) {
-      const prompt =
-        `${SUMMARY_SYSTEM_PROMPT}\n\n` +
-        recent.map(e => `${e.role.toUpperCase()}: ${e.content}`).join('\n\n')
+      const prompt = `${SUMMARY_SYSTEM_PROMPT}\n\n${transcript}`
       const completion = await completeText({ prompt })
       return completion.text?.trim() || null
     }
@@ -54,7 +50,7 @@ export async function summarizeConversation(
       model: OPENAI_CHAT_MODEL,
       temperature: 0.2,
       max_tokens: 60,
-      messages: [{ role: 'system', content: SUMMARY_SYSTEM_PROMPT }, ...recent]
+      messages: input
     })
     return json?.choices?.[0]?.message?.content?.trim() ?? null
   } catch (error) {

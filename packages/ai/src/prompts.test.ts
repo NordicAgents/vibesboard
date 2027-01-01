@@ -68,12 +68,12 @@ describe('buildAgentSystemPrompt', () => {
     expect(p).not.toContain('REFERENCE DOCUMENTS')
   })
 
-  it('adds a file-overflow note only when context exists and hasFileOverflow is set', () => {
+  it('adds a file-overflow note even when no excerpts matched', () => {
     const withCtx = buildAgentSystemPrompt(agent(), 'ctx', { hasFileOverflow: true })
-    expect(withCtx).toContain('Use the file_search tool to query their content')
-    // No context -> no overflow note even if the flag is set.
+    expect(withCtx).toContain('Larger files are represented by excerpts')
     const noCtx = buildAgentSystemPrompt(agent(), null, { hasFileOverflow: true })
-    expect(noCtx).not.toContain('too large to include in full')
+    expect(noCtx).toContain('Larger files are represented by excerpts')
+    expect(buildAgentSystemPrompt(agent(), 'ctx')).not.toContain('file_search')
   })
 
   it('emits provider-mode completion guidance by default', () => {
@@ -88,6 +88,7 @@ describe('buildAgentSystemPrompt', () => {
     )
     expect(p).toContain('Information Collection Mode')
     expect(p).toContain('Hi there!')
+    expect(p).toContain('Do not repeat the greeting')
     expect(p).toContain(COMPLETION_MARKERS.COLLECTION_COMPLETE)
   })
 
@@ -160,4 +161,26 @@ describe('date and accuracy', () => {
     expect(p).toContain('You cannot connect this chat to a person live')
     expect(buildAgentSystemPrompt(agent())).not.toContain('person live')
   })
+})
+
+it('prevents unconnected booking drafts from inventing availability', () => {
+  const prompt = buildAgentSystemPrompt(agent({
+    instructions: 'Manage room bookings',
+    bookingConfig: { enabled: false, resources: [] }
+  }))
+  expect(prompt).toContain('Live calendar access is unavailable')
+})
+
+it('allows stay requests without promising a reservation', () => {
+  const prompt = buildAgentSystemPrompt(agent({
+    bookingConfig: {
+      enabled: true,
+      mode: 'enquiry',
+      resources: [{ name: 'Cedar', timezone: 'Europe/Stockholm' }]
+    }
+  }))
+  expect(prompt).toContain('check_booking_availability')
+  expect(prompt).toContain('create_booking')
+  expect(prompt).toContain('no dates are reserved')
+  expect(prompt).not.toContain('Live calendar access is unavailable')
 })

@@ -30,7 +30,7 @@ export const LANDING_WHY_ITEMS: LandingWhyItem[] = [
   {
     need: 'Answers that lead to outcomes',
     answer:
-      'RAG and long-term memory wired to Google Calendar, Airtable, webhooks and data actions.'
+      'Automatic file search and long-term memory wired to Google Calendar, Google Sheets, webhooks and data actions.'
   },
   {
     need: 'One deployment for many teams or clients',

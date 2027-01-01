@@ -61,11 +61,11 @@ function buildLegacyCalendarAvailabilityAction(agent: VibeAgent): AgentAction | 
       mode: 'enquiry',
       resources: [{
         id: 'legacy-resource',
-        name: ca.resourceName ?? 'Resource',
+        name: ca.resourceName?.trim() || 'the resource',
         calendarConnectionId: ca.calendarConnectionId,
-        calendarId: ca.calendarId ?? '',
+        calendarId: ca.calendarId || 'primary',
         calendarName: ca.resourceName ?? 'Calendar',
-        timezone: 'UTC'
+        timezone: ca.timezone || ''
       }],
       eventTitleTemplate: '{guest_name} ({guest_count} guests)',
       eventTimeMode: 'all-day',
@@ -114,7 +114,8 @@ function buildLegacyActions(agent: VibeAgent): AgentAction[] {
  */
 export async function injectActionTools(
   agent: VibeAgent,
-  toolkit: { functions: any[]; executors: Record<string, any> }
+  toolkit: { functions: any[]; executors: Record<string, any> },
+  visitor?: ActionContext['visitor']
 ): Promise<void> {
   if (!agent.tenantId) return
 
@@ -137,7 +138,7 @@ export async function injectActionTools(
     if (!actionModule) continue
 
     try {
-      const ctx: ActionContext = { agent, action }
+      const ctx: ActionContext = { agent, action, ...(visitor && { visitor }) }
       const tools: RegisteredTool[] = await actionModule.buildTools(ctx)
 
       for (const tool of tools) {

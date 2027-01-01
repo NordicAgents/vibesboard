@@ -5,6 +5,11 @@ import { VISITOR_TOKEN_HEADER, readVisitorToken } from '@/lib/visitor-token'
 const COOKIE_NAME = 'va_ext'
 const COOKIE_TTL_DAYS = 30
 
+export async function getExternalSessionId() {
+  const token = readVisitorToken((await headers()).get(VISITOR_TOKEN_HEADER))
+  return token || (await cookies()).get(COOKIE_NAME)?.value
+}
+
 export async function ensureExternalSessionId(opts?: {
   crossOrigin?: boolean
 }) {

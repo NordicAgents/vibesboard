@@ -17,6 +17,7 @@ import {
   CardTitle,
   CardDescription
 } from '@/components/ui/card'
+import { AnonymousChatSwitch } from './anonymous-chat-switch'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@vibesboard/utils'
 import { CollectionFieldsEditor } from './collection-fields-editor'
@@ -128,13 +129,7 @@ export function AgentSetupTab({
             </div>
           </div>
           <div className="flex items-center justify-between rounded-md border p-3">
-            <div>
-              <p className="text-sm font-medium">Allow anonymous chat</p>
-              <p className="text-xs text-muted-foreground">
-                When off, visitors need a password or invite code.
-              </p>
-            </div>
-            <Switch
+            <AnonymousChatSwitch
               checked={allowAnonymous}
               disabled={saving || !canEdit}
               onCheckedChange={onAllowAnonymousChange}
@@ -203,7 +198,9 @@ export function AgentSetupTab({
       {/* Greeting */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Greeting</CardTitle>
+          <CardTitle className="text-base">
+            {mode === 'collector' ? 'Greeting and first question' : 'Greeting'}
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           <Textarea

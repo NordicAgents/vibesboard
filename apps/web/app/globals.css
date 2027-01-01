@@ -444,3 +444,146 @@ h4:hover .docs-heading-anchor,
 .slide-to-right {
   animation: slideOutToRight 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
+
+/* Keep the full button hit area independent of the visible track. */
+@layer components {
+  .vb-switch {
+    display: inline-flex;
+    width: 44px;
+    height: 44px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+    border-radius: 9999px;
+  }
+
+  .vb-switch-track {
+    display: flex;
+    align-items: center;
+    width: 44px;
+    height: 24px;
+    padding: 3px;
+    background: #647477;
+    border-radius: inherit;
+    transition: background-color 150ms;
+  }
+
+  .vb-switch-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 1px 3px #0004;
+    transition: transform 150ms;
+  }
+
+  .vb-switch[data-state='checked'] .vb-switch-track {
+    background: #166548;
+  }
+
+  .vb-switch[data-state='checked'] .vb-switch-thumb {
+    transform: translateX(20px);
+  }
+
+  .dark .vb-switch-track {
+    background: #687b80;
+  }
+  .dark .vb-switch[data-state='checked'] .vb-switch-track {
+    background: #a7e26e;
+  }
+  .dark .vb-switch[data-state='checked'] .vb-switch-thumb {
+    background: #17362d;
+  }
+
+  .vb-switch:focus-visible {
+    outline: none;
+  }
+  .vb-switch:focus-visible .vb-switch-track,
+  input[type='radio']:focus-visible,
+  input[type='checkbox']:focus-visible {
+    outline: 2px solid var(--text-primary);
+    outline-offset: 3px;
+  }
+
+  input[type='radio'] {
+    appearance: none;
+    width: 20px;
+    height: 20px;
+    flex: none;
+    cursor: pointer;
+    border-radius: 50%;
+    border: 2px solid #687b80;
+    background: var(--bg-surface);
+  }
+
+  .dark input[type='radio'] {
+    border-color: #9cadb1;
+  }
+
+  input[type='radio']:checked {
+    color: #166548;
+    border-color: currentColor;
+    background: radial-gradient(
+      circle,
+      currentColor 5px,
+      var(--bg-surface) 5.5px
+    );
+  }
+
+  .dark input[type='radio']:checked {
+    color: #a7e26e;
+  }
+  input[type='checkbox'] {
+    accent-color: #166548;
+  }
+  .dark input[type='checkbox'] {
+    accent-color: #a7e26e;
+  }
+
+  .vb-switch:disabled,
+  input[type='radio']:disabled,
+  input[type='checkbox']:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+  }
+
+  .vb-switch:disabled .vb-switch-track {
+    outline: 1px dashed var(--text-secondary);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .vb-switch-track,
+    .vb-switch-thumb {
+      transition: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    input[type='radio'] {
+      appearance: auto;
+    }
+    .vb-switch .vb-switch-track {
+      border: 1px solid ButtonText;
+    }
+    .vb-switch .vb-switch-thumb {
+      border: 2px solid ButtonText;
+    }
+  }
+}
+
+/* Keep the native picker and keyboard interaction, with a consistent inset. */
+@media (forced-colors: none) {
+  select:not([multiple]):not([size]) {
+    appearance: none;
+    padding-inline-end: 2.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23758883' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-position: right 0.75rem center;
+    background-repeat: no-repeat;
+  }
+  select:not([multiple]):not([size]):dir(rtl) {
+    background-position: left 0.75rem center;
+  }
+}

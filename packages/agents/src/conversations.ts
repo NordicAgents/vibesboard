@@ -1,4 +1,5 @@
-import { type Message } from '@vibesboard/contracts'
+import { mergeResponse, type CollectorTurn } from './collector-response.ts'
+import { type CollectorResponse, type Message } from '@vibesboard/contracts'
 import { and, eq, desc, sql, inArray, isNull, isNotNull } from 'drizzle-orm'
 import { uuidv7 } from 'uuidv7'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
@@ -23,7 +24,7 @@ function withConversationDb<T>(
   work: (db: Db) => Promise<T>
 ): Promise<T> {
   return withTenant({ tenantId, userId: null, isSuperAdmin: false }, () =>
-    withDb(tx => work(tx as unknown as Db))
+    withDb((tx) => work(tx as unknown as Db))
   )
 }
 
@@ -68,7 +69,7 @@ async function insertMessages(
 ) {
   if (!messages.length) return
   await db.insert(messagesTable).values(
-    messages.map(m => ({
+    messages.map((m) => ({
       id: isUuid(m.id) ? m.id : uuidv7(),
       tenantId,
       conversationId,
@@ -134,7 +135,7 @@ export async function ensureConversation(
   db?: Db
 ): Promise<VibeAgentConversation> {
   if (!db) {
-    return withConversationDb(tenantId, scopedDb =>
+    return withConversationDb(tenantId, (scopedDb) =>
       ensureConversation(
         {
           tenantId,
@@ -179,7 +180,7 @@ export async function ensureConversation(
 
   const id =
     conversationId && isUuid(conversationId) ? conversationId : uuidv7()
-  return db.transaction(async tx => {
+  return db.transaction(async (tx) => {
     await tx.insert(conversationsTable).values({
       id,
       tenantId,
@@ -198,6 +199,8 @@ interface UpdateConversationArgs {
   conversationId: string
   messages: Message[]
   summary?: string | null
+  askSourceId?: string | null
+  collectorTurn?: CollectorTurn
   respondingAgentId?: string
 }
 
@@ -208,12 +211,13 @@ export async function updateConversationMessages(
     conversationId,
     messages,
     summary,
+    askSourceId, collectorTurn,
     respondingAgentId
   }: UpdateConversationArgs,
   db?: Db
 ): Promise<void> {
   if (!db) {
-    return withConversationDb(tenantId, scopedDb =>
+    return withConversationDb(tenantId, (scopedDb) =>
       updateConversationMessages(
         {
           tenantId,
@@ -221,13 +225,33 @@ export async function updateConversationMessages(
           conversationId,
           messages,
           summary,
+          askSourceId, collectorTurn,
           respondingAgentId
         },
         scopedDb
       )
     )
   }
-  await db.transaction(async tx => {
+  await db.transaction(async (tx) => {
+    let snapshot: CollectorResponse | undefined
+    if (collectorTurn) {
+      const [current] = await tx
+        .select({ response: conversationsTable.collectorResponse })
+        .from(conversationsTable)
+        .where(
+          and(
+            eq(conversationsTable.id, conversationId),
+            eq(conversationsTable.tenantId, tenantId),
+            eq(conversationsTable.agentId, agentId)
+          )
+        )
+        .for('update')
+      if (!current) throw new Error('Conversation not found')
+      snapshot = mergeResponse(
+        current.response as CollectorResponse | null,
+        collectorTurn
+      )
+    }
     await tx
       .delete(messagesTable)
       .where(
@@ -246,6 +270,8 @@ export async function updateConversationMessages(
     const patch: Partial<typeof conversationsTable.$inferInsert> = {
       updatedAt: new Date()
     }
+    if (askSourceId !== undefined) patch.askSourceId = askSourceId
+    if (snapshot) patch.collectorResponse = snapshot
     if (summary !== undefined) patch.summary = summary
     await tx
       .update(conversationsTable)
@@ -278,34 +304,133 @@ export async function updateConversationMessages(
   })
 }
 
+type ConversationFilter = {
+  includeCollectorResponse?: boolean
+  userId?: string
+  externalId?: string
+  visitors?: boolean
+  limit?: number
+  offset?: number
+  query?: string
+}
+
+const c = conversationsTable
+function conversationConditions(
+  tenantId: string,
+  agentId: string,
+  filter?: ConversationFilter
+) {
+  const conds = [eq(c.tenantId, tenantId), eq(c.agentId, agentId)]
+  if (filter?.userId) conds.push(eq(c.userId, filter.userId))
+  if (filter?.externalId) conds.push(eq(c.externalId, filter.externalId))
+  if (filter?.visitors) conds.push(isNotNull(c.externalId))
+  const term = filter?.query?.trim()
+  if (term)
+    conds.push(sql`(
+    exists (select 1 from jsonb_each_text(${c.collectorResponse}->'answers') a where strpos(lower(a.value),lower(${term}))>0)
+    or strpos(lower(coalesce(${c.summary},(select m.content from ${messagesTable} m where m.conversation_id=${c.id} and m.role='user' order by m.created_at,m.id limit 1))),lower(${term}))>0
+  )`)
+  return conds
+}
+
+export async function visitorStats(tenantId: string, agentId: string) {
+  return withConversationDb(tenantId, async (db) => {
+    const [stats] = await db
+      .select({
+        total: sql<number>`count(*)::int`,
+        visitors: sql<number>`count(distinct ${c.externalId})::int`,
+        answered: sql<number>`count(*) filter(where ${c.collectorResponse}->'answers' <> '{}'::jsonb)::int`
+      })
+      .from(c)
+      .where(
+        and(...conversationConditions(tenantId, agentId, { visitors: true }))
+      )
+    return stats
+  })
+}
+
+export async function visitorPage(
+  tenantId: string,
+  agentId: string,
+  filter: ConversationFilter
+) {
+  return withConversationDb(tenantId, async (db) => {
+    const options = {
+      ...filter,
+      visitors: true,
+      includeCollectorResponse: true
+    }
+    const [{ total }] = await db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(c)
+      .where(and(...conversationConditions(tenantId, agentId, options)))
+    const limit = filter.limit ?? 10
+    const offset = Math.min(
+      filter.offset ?? 0,
+      Math.max(0, Math.ceil(total / limit) - 1) * limit
+    )
+    const items = await listAgentConversations(
+      tenantId,
+      agentId,
+      { ...options, limit, offset },
+      db
+    )
+    return { items, total, offset }
+  })
+}
+
+// The explicit CSV download only reads answers, never transcripts.
+export async function exportVisitorAnswers(
+  tenantId: string,
+  agentId: string,
+  filter: ConversationFilter
+) {
+  return withConversationDb(tenantId, (db) =>
+    db
+      .select({
+        id: c.id,
+        updatedAt: c.updatedAt,
+        answers: sql<Record<
+          string,
+          string
+        > | null>`${c.collectorResponse}->'answers'`
+      })
+      .from(c)
+      .where(
+        and(
+          ...conversationConditions(tenantId, agentId, {
+            ...filter,
+            visitors: true
+          })
+        )
+      )
+      .orderBy(desc(c.updatedAt), desc(c.id))
+  )
+}
+
 export async function listAgentConversations(
   tenantId: string,
   agentId: string,
-  filter?: {
-    userId?: string
-    externalId?: string
-  },
+  filter?: ConversationFilter,
   db?: Db
 ): Promise<VibeAgentConversation[]> {
   if (!db) {
-    return withConversationDb(tenantId, scopedDb =>
+    return withConversationDb(tenantId, (scopedDb) =>
       listAgentConversations(tenantId, agentId, filter, scopedDb)
     )
   }
-  const conds = [
-    eq(conversationsTable.tenantId, tenantId),
-    eq(conversationsTable.agentId, agentId)
-  ]
-  if (filter?.userId) conds.push(eq(conversationsTable.userId, filter.userId))
-  if (filter?.externalId)
-    conds.push(eq(conversationsTable.externalId, filter.externalId))
-  const rows = await db
+  const conds = conversationConditions(tenantId, agentId, filter)
+  const query = db
     .select()
     .from(conversationsTable)
     .where(and(...conds))
-    .orderBy(desc(conversationsTable.updatedAt))
+    .orderBy(desc(c.updatedAt), desc(c.id))
+    .offset(filter?.offset ?? 0)
+  const rows = await (filter?.limit === undefined
+    ? query
+    : query.limit(filter?.limit))
   if (!rows.length) return []
-  const ids = rows.map(r => r.id)
+  const ids = rows.map((r) => r.id)
   const msgs = await db
     .select()
     .from(messagesTable)
@@ -317,7 +442,12 @@ export async function listAgentConversations(
     arr.push(m)
     byConv.set(m.conversationId, arr)
   }
-  return rows.map(r => rowToConversation(r, byConv.get(r.id) ?? [], null))
+  return rows.map((r) => ({
+    ...rowToConversation(r, byConv.get(r.id) ?? [], null),
+    ...(filter?.includeCollectorResponse && r.externalId
+      ? { collectorResponse: r.collectorResponse as CollectorResponse | null }
+      : {})
+  }))
 }
 
 export async function getConversation(
@@ -327,7 +457,7 @@ export async function getConversation(
   db?: Db
 ): Promise<VibeAgentConversation | null> {
   if (!db) {
-    return withConversationDb(tenantId, scopedDb =>
+    return withConversationDb(tenantId, (scopedDb) =>
       getConversation(tenantId, agentId, id, scopedDb)
     )
   }
@@ -344,7 +474,7 @@ export async function isConversationHandedOff(
   db?: Db
 ): Promise<boolean> {
   if (!db) {
-    return withConversationDb(tenantId, scopedDb =>
+    return withConversationDb(tenantId, (scopedDb) =>
       isConversationHandedOff(tenantId, agentId, externalId, scopedDb)
     )
   }
@@ -372,7 +502,7 @@ export async function markConversationHandedOff(
   db?: Db
 ): Promise<void> {
   if (!db) {
-    return withConversationDb(tenantId, scopedDb =>
+    return withConversationDb(tenantId, (scopedDb) =>
       markConversationHandedOff(tenantId, agentId, conversationId, scopedDb)
     )
   }
@@ -397,7 +527,7 @@ export async function resumeConversation(
   db?: Db
 ): Promise<void> {
   if (!db) {
-    return withConversationDb(tenantId, scopedDb =>
+    return withConversationDb(tenantId, (scopedDb) =>
       resumeConversation(tenantId, agentId, conversationId, scopedDb)
     )
   }
@@ -430,7 +560,7 @@ export async function recordConversationHandoff(
   db?: Db
 ): Promise<void> {
   if (!db) {
-    return withConversationDb(tenantId, scopedDb =>
+    return withConversationDb(tenantId, (scopedDb) =>
       recordConversationHandoff(
         tenantId,
         agentId,
@@ -469,7 +599,7 @@ export async function listHandoffConversationsForAgent(
   limit = 10
 ): Promise<VibeAgentConversation[]> {
   if (!db) {
-    return withConversationDb(tenantId, scopedDb =>
+    return withConversationDb(tenantId, (scopedDb) =>
       listHandoffConversationsForAgent(tenantId, agentId, scopedDb, limit)
     )
   }
@@ -487,7 +617,7 @@ export async function listHandoffConversationsForAgent(
     .orderBy(desc(conversationsTable.updatedAt))
     .limit(limit)
   if (!rows.length) return []
-  const ids = rows.map(r => r.id)
+  const ids = rows.map((r) => r.id)
   const msgs = await db
     .select()
     .from(messagesTable)
@@ -499,7 +629,7 @@ export async function listHandoffConversationsForAgent(
     arr.push(m)
     byConv.set(m.conversationId, arr)
   }
-  return rows.map(r => rowToConversation(r, byConv.get(r.id) ?? [], null))
+  return rows.map((r) => rowToConversation(r, byConv.get(r.id) ?? [], null))
 }
 
 /**
@@ -514,11 +644,11 @@ export async function deleteConversation(
   db?: Db
 ): Promise<boolean> {
   if (!db) {
-    return withConversationDb(tenantId, scopedDb =>
+    return withConversationDb(tenantId, (scopedDb) =>
       deleteConversation(tenantId, agentId, conversationId, scopedDb)
     )
   }
-  return db.transaction(async tx => {
+  return db.transaction(async (tx) => {
     const [row] = await tx
       .select({ id: conversationsTable.id })
       .from(conversationsTable)
@@ -559,7 +689,7 @@ export async function recordConversationFeedback(
   db?: Db
 ): Promise<void> {
   if (!db) {
-    return withConversationDb(tenantId, scopedDb =>
+    return withConversationDb(tenantId, (scopedDb) =>
       recordConversationFeedback(tenantId, conversationId, feedback, scopedDb)
     )
   }
@@ -583,7 +713,7 @@ export async function closeConversation(
   db?: Db
 ): Promise<boolean> {
   if (!db) {
-    return withConversationDb(tenantId, scopedDb =>
+    return withConversationDb(tenantId, (scopedDb) =>
       closeConversation(tenantId, agentId, conversationId, summary, scopedDb)
     )
   }
@@ -618,7 +748,7 @@ export async function updateConversationSummary(
   db?: Db
 ): Promise<void> {
   if (!db) {
-    return withConversationDb(tenantId, scopedDb =>
+    return withConversationDb(tenantId, (scopedDb) =>
       updateConversationSummary(
         tenantId,
         agentId,
@@ -652,7 +782,7 @@ export async function listUnsummarizedVisitorConversations(
   db?: Db
 ): Promise<VibeAgentConversation[]> {
   if (!db) {
-    return withConversationDb(tenantId, scopedDb =>
+    return withConversationDb(tenantId, (scopedDb) =>
       listUnsummarizedVisitorConversations(tenantId, agentId, limit, scopedDb)
     )
   }
@@ -671,7 +801,7 @@ export async function listUnsummarizedVisitorConversations(
     .orderBy(desc(conversationsTable.updatedAt))
     .limit(limit)
   if (!rows.length) return []
-  const ids = rows.map(r => r.id)
+  const ids = rows.map((r) => r.id)
   const msgs = await db
     .select()
     .from(messagesTable)
@@ -683,7 +813,7 @@ export async function listUnsummarizedVisitorConversations(
     arr.push(m)
     byConv.set(m.conversationId, arr)
   }
-  return rows.map(r => rowToConversation(r, byConv.get(r.id) ?? [], null))
+  return rows.map((r) => rowToConversation(r, byConv.get(r.id) ?? [], null))
 }
 
 /**
@@ -696,7 +826,7 @@ export async function getConversationAnyAgent(
   db?: Db
 ): Promise<VibeAgentConversation | null> {
   if (!db) {
-    return withConversationDb(tenantId, scopedDb =>
+    return withConversationDb(tenantId, (scopedDb) =>
       getConversationAnyAgent(tenantId, conversationId, scopedDb)
     )
   }

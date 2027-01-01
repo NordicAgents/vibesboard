@@ -5,10 +5,16 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 // S3 + OpenAI adapters and network I/O. We replace them so we can drive the
 // pure budgeting / sorting / overflow logic of DirectRetriever deterministically
 // and without touching the network.
+vi.mock('@vibesboard/ai/rag-store', () => ({
+  knowledgeFiles: async () => [],
+  indexedText: async () => new Map()
+}))
+const searchAgentFileChunks = vi.fn()
 const readFullFileContent = vi.fn()
 const fetchUrlContent = vi.fn()
 
 vi.mock('@vibesboard/ai/file-search', () => ({
+  searchAgentFileChunks: (...args: unknown[]) => searchAgentFileChunks(...args),
   readFullFileContent: (...args: unknown[]) => readFullFileContent(...args)
 }))
 vi.mock('@vibesboard/ai/fetch-url-content', () => ({
@@ -234,7 +240,9 @@ describe('DirectRetriever.build — source URLs', () => {
   })
 
   it('caps the number of fetched URLs at 5', async () => {
-    fetchUrlContent.mockImplementation(async (url: string) => urlOk(url, null, 'c'))
+    fetchUrlContent.mockImplementation(async (url: string) =>
+      urlOk(url, null, 'c')
+    )
     const sourceUrls = Array.from({ length: 8 }, (_, i) => `https://x.com/${i}`)
     const r = new DirectRetriever(cfg({ sourceUrls }))
     await r.build()
@@ -252,8 +260,10 @@ describe('DirectRetriever.build — source URLs', () => {
     expect(result.sources).toEqual(['https://x.com/ok'])
   })
 
-  it('drops a URL whose content would push usedChars past MAX_CONTEXT_CHARS', async () => {
-    readFullFileContent.mockResolvedValue(file('f.txt', 'f'.repeat(FILE_BUDGET)))
+  it('keeps a bounded excerpt when a web page exceeds the remaining budget', async () => {
+    readFullFileContent.mockResolvedValue(
+      file('f.txt', 'f'.repeat(FILE_BUDGET))
+    )
     fetchUrlContent.mockResolvedValue(
       urlOk(
         'https://x.com/u',
@@ -265,7 +275,8 @@ describe('DirectRetriever.build — source URLs', () => {
       cfg({ fileKeys: ['f'], sourceUrls: ['https://x.com/u'] })
     )
     const result = await r.build()
-    expect(result.sources).toEqual(['f.txt'])
+    expect(result.sources).toEqual(['f.txt', 'https://x.com/u'])
+    expect(result.contextText).not.toContain('u'.repeat(12001))
   })
 })
 
@@ -282,4 +293,83 @@ describe('DirectRetriever.build — combined files + URLs ordering', () => {
     )
     expect(result.sources).toEqual(['doc.txt', 'https://x.com/u'])
   })
+})
+
+it('searches overflow automatically and excludes detached documents', async () => {
+  readFullFileContent
+    .mockResolvedValueOnce(file('tiny.txt', 'small'))
+    .mockResolvedValueOnce(
+      file(
+        'large.txt',
+        'semantic match ' + 'x'.repeat(FILE_BUDGET) + ' cactus code Z99'
+      )
+    )
+  searchAgentFileChunks.mockResolvedValue({
+    matches: [
+      { fileKey: 'removed', fileName: 'gone', snippet: 'deleted' },
+      {
+        fileKey: 'big',
+        chunkIndex: 0,
+        fileName: 'large.txt',
+        snippet: 'semantic match'
+      }
+    ]
+  })
+  const result = await new DirectRetriever(
+    cfg({
+      fileKeys: ['small', 'big'],
+      query: 'secret'
+    })
+  ).build()
+  expect(result.contextText).toContain('small')
+  expect(result.contextText).toContain('semantic match')
+  expect(result.contextText).not.toContain('deleted')
+  expect(result.tools).toEqual([])
+})
+
+it('includes an exact identifier even when vector hits come from other rows of the same CSV', async () => {
+  readFullFileContent.mockResolvedValueOnce(
+    file(
+      'catalog.csv',
+      'Item4200,A20-East\n' +
+        'Item42,North\n'.repeat(1600) +
+        'Item420,A73-West\n'
+    )
+  )
+  searchAgentFileChunks.mockResolvedValue({
+    matches: [
+      {
+        fileKey: 'catalog',
+        chunkIndex: 0,
+        fileName: 'catalog.csv',
+        snippet: 'Item4200,A20-East'
+      }
+    ]
+  })
+  const result = await new DirectRetriever(
+    cfg({
+      fileKeys: ['catalog'],
+      query: 'What is the code for Item420?'
+    })
+  ).build()
+  expect(result.contextText).toContain('A73-West')
+  expect(result.contextText).toContain('A20-East')
+  expect(result.tools).toEqual([])
+})
+
+it('reserves space for every web page even when direct and overflow files fill the prompt', async () => {
+  readFullFileContent
+    .mockResolvedValueOnce(file('tiny', 'x'.repeat(18000)))
+    .mockResolvedValueOnce(file('big', 'manual '.repeat(4500)))
+  searchAgentFileChunks.mockResolvedValue({ matches: [] })
+  const urls = ['https://one.com', 'https://two.com']
+  fetchUrlContent.mockImplementation(async (url: string) =>
+    urlOk(url, null, 'other '.repeat(1200) + ' catalogue ' + url + ' code')
+  )
+  const result = await new DirectRetriever(
+    cfg({ fileKeys: ['a', 'b'], sourceUrls: urls, query: 'catalogue manual' })
+  ).build()
+  for (const url of urls)
+    expect(result.contextText).toContain('catalogue ' + url + ' code')
+  expect(result.contextText.length).toBeLessThan(31000)
 })

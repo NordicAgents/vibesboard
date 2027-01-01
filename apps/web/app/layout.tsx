@@ -1,3 +1,4 @@
+import { headers } from 'next/headers'
 import { Metadata, Viewport } from 'next'
 
 import '@/app/globals.css'
@@ -69,7 +70,12 @@ export default async function RootLayout({ children }: RootLayoutProps) {
       >
         <AppToaster />
         {session?.user && isMultiTenant() && <ActivityBeacon />}
-        <Providers attribute="class" defaultTheme="system" enableSystem>
+        <Providers
+          nonce={(await headers()).get('x-nonce') ?? undefined}
+          attribute="class"
+          defaultTheme="system"
+          enableSystem
+        >
           <div className="flex h-dvh flex-col overflow-hidden">
             <AppHeaderController>
               {/* @ts-ignore */}

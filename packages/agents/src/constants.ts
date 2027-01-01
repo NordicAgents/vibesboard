@@ -3,7 +3,7 @@ import { type BuiltinToolType } from '@vibesboard/contracts'
 export const BUILTIN_AGENT_TOOLS = {
   'builtin:web_fetch': {
     id: 'builtin:web_fetch' as BuiltinToolType,
-    name: 'Web Fetch',
+    name: 'Web Search',
     description: 'Fetches web page content from a given URL.'
   },
   'builtin:file_search': {

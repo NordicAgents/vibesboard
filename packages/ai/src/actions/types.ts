@@ -12,6 +12,9 @@ export type ActionType = 'appointments' | 'booking' | 'data'
 export interface ActionContext {
   agent: VibeAgent
   action: AgentAction
+  visitor?: import('../tools/base.ts').ToolExecutionContext['visitor']
+  appointmentId?: string
+  onAppointmentChange?: (id: string) => void
 }
 
 export interface ActionModule {

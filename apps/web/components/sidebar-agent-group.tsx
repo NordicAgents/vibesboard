@@ -1,13 +1,13 @@
 'use client'
 
 import Link from 'next/link'
-import { useMemo } from 'react'
+import { useEffect, useState } from 'react'
 
 import {
   type VibeAgent,
   type VibeAgentConversation
 } from '@vibesboard/contracts'
-import { useLocalStorage } from '@/lib/hooks/use-local-storage'
+import { useSidebar } from '@/components/sidebar-context'
 import { Button } from '@/components/ui/button'
 import { IconArrowDown, IconArrowRight } from '@/components/ui/icons'
 import { SidebarAgentItem } from '@/components/sidebar-agent-item'
@@ -23,10 +23,12 @@ export function SidebarAgentGroup({
   agent,
   conversations
 }: SidebarAgentGroupProps) {
-  const storageKey = `sidebar-agent:${agent.id}:expanded`
-  const [expanded, setExpanded] = useLocalStorage<boolean>(storageKey, true)
-
-  const items = useMemo(() => conversations ?? [], [conversations])
+  const { isSidebarOpen } = useSidebar()
+  const [expanded, setExpanded] = useState(false)
+  useEffect(() => {
+    if (!isSidebarOpen) setExpanded(false)
+  }, [isSidebarOpen])
+  const items = conversations
 
   return (
     <div className="space-y-0.5">
@@ -37,10 +39,11 @@ export function SidebarAgentGroup({
             type="button"
             variant="ghost"
             size="icon"
+            aria-expanded={expanded}
             aria-label={
               expanded ? 'Collapse conversations' : 'Expand conversations'
             }
-            className="absolute right-1 top-1/2 size-6 -translate-y-1/2 text-[#6f7f80] hover:bg-[#e6ede6] hover:text-[#445e5f] dark:text-[#445e5f] dark:hover:bg-[#344348] dark:hover:text-[#6f7f80]"
+            className="absolute top-1/2 right-1 size-6 -translate-y-1/2 text-[#6f7f80] hover:bg-[#e6ede6] hover:text-[#445e5f] dark:text-[#a6babb] dark:hover:bg-[#344348] dark:hover:text-[#6f7f80]"
             onClick={e => {
               e.preventDefault()
               e.stopPropagation()
@@ -70,7 +73,7 @@ export function SidebarAgentGroup({
                 className={cn(
                   'block truncate rounded-md px-2 py-1.5 text-sm transition-colors duration-150',
                   'text-[#6f7f80] hover:bg-[#e6ede6] hover:text-[#445e5f]',
-                  'dark:text-[#445e5f] dark:hover:bg-[#344348] dark:hover:text-[#6f7f80]'
+                  'dark:text-[#a6babb] dark:hover:bg-[#344348] dark:hover:text-[#6f7f80]'
                 )}
                 title={label}
               >

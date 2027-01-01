@@ -42,3 +42,9 @@ it('formatMultiResourceAvailability lists each room status', () => {
   expect(output).toMatch(/Room 2: unavailable/)
   expect(output).toMatch(/Room 3: available/)
 })
+
+it('compares timed calendar events against local room dates', () => {
+  const events = [{ id: 'one', summary: 'Reserved', start: '2027-01-20T23:15:00Z', end: '2027-01-20T23:45:00Z' }]
+  expect(findOverlappingCalendarEvents(events, '2027-01-20', '2027-01-21', 'Europe/Stockholm')).toHaveLength(0)
+  expect(findOverlappingCalendarEvents(events, '2027-01-21', '2027-01-22', 'Europe/Stockholm')).toHaveLength(1)
+})

@@ -7,7 +7,6 @@ import {
   Building2,
   Link2,
   BarChart3,
-  ArrowLeft,
   BrainCircuit
 } from 'lucide-react'
 import { cn } from '@vibesboard/utils'
@@ -132,23 +131,7 @@ export default async function SettingsLayout({
   return (
     <div className="flex h-full overflow-hidden bg-[#f7f7f5] dark:bg-[#222f30]">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-[#e4e3e3] bg-[#f5f8f7] dark:border-[#344348] dark:bg-[#192425] md:flex md:flex-col">
-        {/* Header */}
-        <div className="flex h-16 items-center gap-2.5 border-b border-[#e4e3e3] px-5 dark:border-[#344348]">
-          <Link
-            href="/agents"
-            className="flex size-7 items-center justify-center rounded-lg text-[#6f7f80] transition-colors hover:bg-[#e6ede6] hover:text-[#222f30] dark:hover:bg-[#344348] dark:hover:text-[#f5f8f7]"
-          >
-            <ArrowLeft className="size-4" />
-          </Link>
-          <div className="flex size-7 items-center justify-center rounded-lg bg-[#e6ede6] dark:bg-[#344348]">
-            <Settings className="size-3.5 text-accent-orange" />
-          </div>
-          <h2 className="font-sans text-base font-normal text-[#222f30] dark:text-[#f5f8f7]">
-            Settings
-          </h2>
-        </div>
-
+      <aside className="hidden w-64 shrink-0 border-r border-[#e4e3e3] bg-[#f5f8f7] md:flex md:flex-col dark:border-[#344348] dark:bg-[#192425]">
         {/* Workspace Switcher */}
         <div className="border-b border-[#e4e3e3] p-3 dark:border-[#344348]">
           <TenantSwitcher
@@ -187,7 +170,7 @@ export default async function SettingsLayout({
       {/* Main Content */}
       <div className="flex flex-1 flex-col overflow-hidden">
         {/* Mobile Header */}
-        <div className="flex h-14 items-center gap-3 border-b border-[#e4e3e3] bg-[#f5f8f7] px-4 dark:border-[#344348] dark:bg-[#192425] md:hidden">
+        <div className="flex h-14 items-center gap-3 border-b border-[#e4e3e3] bg-[#f5f8f7] px-4 md:hidden dark:border-[#344348] dark:bg-[#192425]">
           <SettingsMobileSidebar navItems={mobileNavItems} />
           <div className="flex items-center gap-2">
             <div className="flex size-6 items-center justify-center rounded bg-[#e6ede6] dark:bg-[#344348]">

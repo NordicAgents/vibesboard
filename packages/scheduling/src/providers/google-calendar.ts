@@ -37,6 +37,7 @@ export class GoogleCalendarProvider implements SchedulingProvider {
   private async request(path: string, options: RequestInit = {}) {
     const url = `${GOOGLE_CALENDAR_API}${path}`
     const res = await fetch(url, {
+      signal: AbortSignal.timeout(15000),
       ...options,
       headers: {
         Authorization: `Bearer ${this.accessToken}`,
@@ -118,6 +119,9 @@ export class GoogleCalendarProvider implements SchedulingProvider {
       bufferMinutes
     } = params
 
+    if (!Number.isFinite(durationMinutes) || durationMinutes < 1 || bufferMinutes < 0) {
+      throw new Error('Invalid slot duration')
+    }
     // Check if the requested date's day-of-week is in available days
     const requestedDate = new Date(`${date}T00:00:00`)
     const dayOfWeek = requestedDate.getDay()
@@ -157,7 +161,7 @@ export class GoogleCalendarProvider implements SchedulingProvider {
         const busyEnd = new Date(busy.end).getTime()
         const candidateStart = cursor.getTime()
         const candidateEnd = candidateStart + slotDurationMs
-        return candidateStart < busyEnd && candidateEnd > busyStart
+        return candidateStart < busyEnd + bufferMs && candidateEnd + bufferMs > busyStart
       })
 
       if (isAvailable) {
@@ -169,6 +173,29 @@ export class GoogleCalendarProvider implements SchedulingProvider {
     }
 
     return slots
+  }
+
+  async hasConflict(start: Date, end: Date, excludeEventId?: string): Promise<boolean> {
+    // Events.list expands recurrences and filters by overlap. Free/busy cannot
+    // distinguish the event being moved from other events in the same interval.
+    const params = new URLSearchParams({
+      timeMin: start.toISOString(),
+      timeMax: end.toISOString(),
+      singleEvents: 'true',
+      fields: 'nextPageToken,items(id,status,transparency)'
+    })
+    do {
+      const page = await this.request(
+        `/calendars/${encodeURIComponent(this.calendarId)}/events?${params}`
+      )
+      if (!Array.isArray(page?.items)) throw new Error('Could not verify calendar availability')
+      for (const event of page.items) {
+        if (excludeEventId && event.id === excludeEventId) continue
+        if (event.status !== 'cancelled' && event.transparency !== 'transparent') return true
+      }
+      if (!page.nextPageToken) return false
+      params.set('pageToken', page.nextPageToken)
+    } while (true)
   }
 
   async createEvent(params: CreateEventParams): Promise<CreateEventResult> {
@@ -315,18 +342,21 @@ export async function listCalendarEvents(
     maxResults: '250'
   })
 
-  const url = `${GOOGLE_CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events?${params}`
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${accessToken}` }
-  })
-
-  if (!res.ok) {
-    const text = await res.text()
-    throw new Error(`Google Calendar API error (${res.status}): ${text}`)
-  }
-
-  const data = await res.json()
-  const items: any[] = data.items ?? []
+  const items: any[] = []
+  do {
+    const url = `${GOOGLE_CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events?${params}`
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: 'no-store'
+    })
+    if (!res.ok) {
+      throw new Error(`Google Calendar API error (${res.status}): ${await res.text()}`)
+    }
+    const data = await res.json()
+    items.push(...(data.items ?? []))
+    if (!data.nextPageToken) break
+    params.set('pageToken', data.nextPageToken)
+  } while (true)
 
   return items.map(item => ({
     id: item.id,

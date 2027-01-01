@@ -137,20 +137,21 @@ export async function getAgentNamesByTenant(
 /** List all agents for a tenant, newest first, in the VibeAgent shape. */
 export async function getAgentsForTenant(
   tenantId: string,
-  db?: Db
+  db?: Db, limit?:number
 ): Promise<VibeAgent[]> {
   if (!isUuid(tenantId)) return []
   if (!db) {
     return withAgentDb(tenantId, scopedDb =>
-      getAgentsForTenant(tenantId, scopedDb)
+      getAgentsForTenant(tenantId, scopedDb, limit)
     )
   }
-  const rows = await db
+  const query = db
     .select({ agent: agentsTable, tenantSlug: tenantsTable.slug })
     .from(agentsTable)
     .innerJoin(tenantsTable, eq(tenantsTable.id, agentsTable.tenantId))
     .where(eq(agentsTable.tenantId, tenantId))
-    .orderBy(desc(agentsTable.createdAt))
+    .orderBy(desc(agentsTable.createdAt),desc(agentsTable.id))
+  const rows = await (limit === undefined ? query : query.limit(limit))
   return rows.map(r => agentRowToVibeAgent(r.agent, r.tenantSlug))
 }
 

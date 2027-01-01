@@ -1,15 +1,48 @@
-import { and, eq, gt, gte, lte, inArray } from 'drizzle-orm'
+import { and, eq, lt, ne, gt, gte, lte, inArray } from 'drizzle-orm'
 import { uuidv7 } from 'uuidv7'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import * as schema from '@vibesboard/adapter-postgres/schema'
 import { getMigrateDb, withDb } from '@vibesboard/adapter-postgres/client'
 import { withTenant } from '@vibesboard/adapter-postgres/tenant-context'
-import { bookings } from '@vibesboard/adapter-postgres/schema'
+import { bookings, calendarConnections, conversations } from '@vibesboard/adapter-postgres/schema'
 import type { BookingDocument, CalendarProvider } from '@vibesboard/contracts'
 import { rowToBooking } from './db.ts'
 
 type Db = PostgresJsDatabase<typeof schema>
 const ACTIVE: ('confirmed' | 'rescheduled')[] = ['confirmed', 'rescheduled']
+
+// Serialize all appointment mutations on this connection across workers. Keep
+// the lock through the Google write and commit so stale Calendar reads are safe.
+export async function withCalendarLock<T>(
+  tenantId: string,
+  connectionId: string,
+  work: (tx: Db) => Promise<T>,
+): Promise<T> {
+  return getMigrateDb().transaction(async tx => {
+    const [connection] = await tx.select({ id: calendarConnections.id })
+      .from(calendarConnections)
+      .where(and(eq(calendarConnections.tenantId, tenantId), eq(calendarConnections.id, connectionId)))
+      .for('update')
+    if (!connection) throw new Error('Calendar connection unavailable')
+    return work(tx)
+  })
+}
+
+export async function hasAppointmentOverlap(
+  db: Db, tenantId: string, connectionId: string,
+  start: Date, end: Date, excludeId?: string,
+): Promise<boolean> {
+  const rows = await db.select({ id: bookings.id }).from(bookings)
+    .where(and(
+      eq(bookings.tenantId, tenantId),
+      eq(bookings.calendarConnectionId, connectionId),
+      inArray(bookings.status, ACTIVE),
+      lt(bookings.startTime, end),
+      gt(bookings.endTime, start),
+      excludeId ? ne(bookings.id, excludeId) : undefined,
+    )).limit(1)
+  return rows.length > 0
+}
 
 export interface UpsertBookingParams {
   tenantId: string
@@ -121,6 +154,19 @@ export async function setBookingStatus(
       updatedAt: new Date(),
     })
     .where(and(eq(bookings.tenantId, tenantId), eq(bookings.id, bookingId)))
+}
+
+export async function listVisitorBookings(
+  tenantId: string, agentId: string, externalId: string, db: Db = getMigrateDb(),
+): Promise<BookingDocument[]> {
+  const rows = await db.select({ booking: bookings }).from(bookings)
+    .innerJoin(conversations, eq(bookings.conversationId, conversations.id))
+    .where(and(
+      eq(bookings.tenantId, tenantId), eq(bookings.agentId, agentId),
+      eq(conversations.tenantId, tenantId), eq(conversations.agentId, agentId),
+      eq(conversations.externalId, externalId), inArray(bookings.status, ACTIVE),
+    )).orderBy(bookings.startTime)
+  return rows.map(({ booking }) => rowToBooking(booking))
 }
 
 export async function listBookingsForDay(
