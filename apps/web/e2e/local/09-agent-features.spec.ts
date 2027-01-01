@@ -749,9 +749,17 @@ test.describe('Embeddings & Knowledge Base', () => {
     await expect(panel.getByText('1 file uploaded', { exact: true })).toBeVisible()
     await expect(panel.getByText(ragFileName, { exact: true })).toBeVisible()
     // This agent was created with builtin:file_search and no web tool.
-    const switches = panel.getByRole('switch')
-    await expect(switches).toHaveCount(1)
-    await expect(switches.nth(0)).toHaveAttribute('aria-checked', 'false')
+    const files = panel.getByRole('switch', { name: 'Use uploaded files in replies' })
+    const web = panel.getByRole('switch', { name: 'Web Search' })
+    await expect(files).toBeChecked()
+    await expect(web).not.toBeChecked()
+    await Promise.all([
+      page.waitForResponse(r => r.url().endsWith(`/api/agents/${ragAgentId}`) && r.request().method() === 'PATCH' && r.ok()),
+      files.click(),
+    ])
+    await page.reload()
+    await expect(files).toHaveAttribute('aria-checked', 'false')
+    await expect(panel.getByText(ragFileName, { exact: true })).toBeVisible()
   })
 })
 
