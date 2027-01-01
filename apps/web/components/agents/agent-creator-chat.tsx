@@ -3,6 +3,12 @@
 import { useState, useCallback } from 'react'
 import { useCompatChat } from '@/lib/hooks/use-compat-chat'
 import { useRouter } from 'next/navigation'
+import { DraftPanel } from './draft-panel'
+import {
+  firstFilePrompt,
+  visibleReply,
+  draftReady
+} from '@/lib/creator-message'
 import { ChatList } from '@/components/chat-list'
 import { PromptForm, type AttachedFile } from '@/components/prompt-form'
 import { ChatScrollAnchor } from '@/components/chat-scroll-anchor'
@@ -20,16 +26,59 @@ import {
   type AgentFormData
 } from './agent-builder-form-preview'
 import { AgentCreationSuccess } from './agent-creation-success'
-import { QuickSuggestions } from '@/components/quick-suggestions'
+import {
+  Headset,
+  ContactRound,
+  BookOpenText,
+  CalendarClock,
+  BedDouble,
+  MessageSquareHeart
+} from 'lucide-react'
 import { ACCEPTED_UPLOAD_FILE_TYPES } from '@/lib/file-upload'
 import { extractWebsiteUrls } from '@/lib/website-url'
-import { isAgentDraftReady } from '@/lib/first-run'
 
 const STARTER_PROMPTS = [
-  'Customer support agent for my business',
-  'Lead collection bot that captures visitor info',
-  'FAQ assistant that answers from my documents',
-  'Feedback collection bot for visitor reviews'
+  {
+    label: 'Customer support',
+    compact: 'Support',
+    icon: Headset,
+    prompt: 'Create a customer support agent for my business.'
+  },
+  {
+    label: 'Capture leads',
+    compact: 'Leads',
+    icon: ContactRound,
+    prompt:
+      'Create a lead collection agent that asks for contact details and what each visitor needs.'
+  },
+  {
+    label: 'Answer FAQs',
+    compact: 'FAQs',
+    icon: BookOpenText,
+    prompt:
+      'Create an FAQ assistant that answers from my files and website and flags missing information.'
+  },
+  {
+    label: 'Appointments',
+    compact: 'Appointments',
+    icon: CalendarClock,
+    prompt:
+      'Create an appointment assistant that checks availability and helps visitors book, reschedule and cancel appointments.'
+  },
+  {
+    label: 'Room bookings',
+    compact: 'Rooms',
+    icon: BedDouble,
+    prompt:
+      'Create an owner-facing resort room booking manager for availability, reservations, date changes and cancellations.'
+  },
+  {
+    label: 'Collect feedback',
+    compact: 'Feedback',
+    icon: MessageSquareHeart,
+    prompt:
+      'Create a feedback collection agent that asks visitors for a rating and suggestions.'
+  }
 ]
 
 const MAX_FILES = 5
@@ -49,6 +98,7 @@ export function AgentCreatorChat({
 }: AgentCreatorChatProps) {
   const router = useRouter()
   const [chatId, setChatId] = useState<string>(initialChatId || 'agent-creator')
+  const [chatUrl, setChatUrl] = useState<string>()
   const [createdAgentId, setCreatedAgentId] = useState<string | null>(null)
   const [showSuccess, setShowSuccess] = useState(false)
   const [formData, setFormData] = useState<AgentFormData>({
@@ -125,9 +175,6 @@ export function AgentCreatorChat({
                 ...(updates.allowAnonymous !== undefined && {
                   allowAnonymous: updates.allowAnonymous
                 }),
-                ...(updates.fileKeys !== undefined && {
-                  fileKeys: updates.fileKeys
-                }),
                 ...(updates.mode !== undefined && { mode: updates.mode }),
                 ...(updates.maxResponses !== undefined && {
                   maxResponses: updates.maxResponses
@@ -140,9 +187,6 @@ export function AgentCreatorChat({
                 }),
                 ...(updates.quickSuggestionsCount !== undefined && {
                   quickSuggestionsCount: updates.quickSuggestionsCount
-                }),
-                ...(updates.sourceUrls !== undefined && {
-                  sourceUrls: updates.sourceUrls
                 }),
                 ...(updates.bookingConfig !== undefined && {
                   bookingConfig: updates.bookingConfig
@@ -185,6 +229,7 @@ export function AgentCreatorChat({
     if (isLoading) stop()
     setInput('')
     setChatId(`agent-creator-${nanoid()}`)
+    setChatUrl(undefined)
     setCreatedAgentId(null)
     setAttachedFiles([])
     setFormData({
@@ -323,10 +368,10 @@ export function AgentCreatorChat({
 
   const isUploading = attachedFiles.some(f => f.status === 'uploading')
 
-  const isReadyToCreate = isAgentDraftReady(formData)
+  const isReadyToCreate = draftReady(formData)
 
   const handleCreateAgent = async () => {
-    if (!formData.name || !formData.instructions || !formData.greetingText) {
+    if (!isReadyToCreate) {
       toast.error('Please complete all required fields')
       return
     }
@@ -334,15 +379,9 @@ export function AgentCreatorChat({
     setIsCreating(true)
 
     try {
-      // Auto-enable file_search when files are uploaded
-      const effectiveTools = [...(formData.tools || [])]
-      if (
-        (formData.fileKeys || []).length > 0 &&
-        !effectiveTools.includes('builtin:file_search')
-      ) {
-        effectiveTools.push('builtin:file_search')
-      }
-
+      const effectiveTools = (formData.tools || []).filter(
+        id => id === 'builtin:web_fetch'
+      )
       const toolsPayload = effectiveTools.map(toolId => ({
         id: toolId,
         type: toolId,
@@ -390,6 +429,8 @@ export function AgentCreatorChat({
       }
 
       const json = await res.json()
+      const { tenantSlug, agentUrl } = json.agent
+      if (tenantSlug && agentUrl) setChatUrl(`/${tenantSlug}/${agentUrl}`)
       setCreatedAgentId(json.agent.id)
       setShowSuccess(true)
     } catch (error) {
@@ -402,6 +443,10 @@ export function AgentCreatorChat({
   }
 
   const promptFormProps = {
+    emptyPrompt: firstFilePrompt(
+      messages.length,
+      formData.fileKeys?.length ?? 0
+    ),
     attachedFiles,
     onFileSelect: handleFileSelect,
     onFileRemove: handleFileRemove,
@@ -412,7 +457,21 @@ export function AgentCreatorChat({
   if (showSuccess && createdAgentId) {
     return (
       <AgentCreationSuccess
+        chatUrl={chatUrl}
         agentId={createdAgentId}
+        setup={
+          formData.bookingConfig
+            ? 'booking'
+            : messages.some(
+                  (m: { role: string; content: string }) =>
+                    m.role === 'user' &&
+                    /\b(appointment[s]?|scheduling|book a meeting)\b/i.test(
+                      m.content
+                    )
+                )
+              ? 'scheduling'
+              : undefined
+        }
         agentName={formData.name || 'Your Agent'}
       />
     )
@@ -421,12 +480,12 @@ export function AgentCreatorChat({
   return (
     <div
       className={cn(
-        'flex h-full flex-1 flex-col bg-[#f7f7f5] dark:bg-[#222f30] lg:flex-row',
+        'flex h-full flex-1 flex-col bg-[#f7f7f5] lg:flex-row dark:bg-[#222f30]',
         className
       )}
     >
       {/* Mobile View Switcher */}
-      <div className="flex shrink-0 border-b border-[#e4e3e3] dark:border-[#344348] lg:hidden">
+      <div className="flex shrink-0 border-b border-[#e4e3e3] lg:hidden dark:border-[#344348]">
         <div className="m-2 flex w-full rounded-lg bg-[#e6ede6] p-1 dark:bg-[#344348]">
           <button
             onClick={() => setMobileView('chat')}
@@ -451,12 +510,12 @@ export function AgentCreatorChat({
                 : 'text-[#6f7f80] hover:bg-[#f5f8f7]/50 dark:text-[#7e8e8f] dark:hover:bg-[#192425]/50'
             )}
           >
-            Form
+            Draft
           </button>
         </div>
       </div>
 
-      {/* Left Side: Chat Interface (70%) */}
+      {/* Chat */}
       <div
         className={cn(
           'flex flex-1 flex-col overflow-hidden',
@@ -467,8 +526,8 @@ export function AgentCreatorChat({
           {messages.length > 0 ? (
             <>
               {/* Compact header */}
-              <div className="flex items-center justify-between px-5 pb-2 pt-4">
-                <p className="font-switzer text-xs font-medium uppercase tracking-[0.08em] text-[#6f7f80]">
+              <div className="flex items-center justify-between px-5 pt-4 pb-2">
+                <p className="font-switzer text-xs font-medium tracking-[0.08em] text-[#6f7f80] uppercase">
                   Agent Builder
                 </p>
                 <div className="flex items-center gap-1">
@@ -490,11 +549,11 @@ export function AgentCreatorChat({
                     messages={
                       (messages as any[]).map(msg => ({
                         ...msg,
-                        // Remove agentupdate/agentcreated blocks from display
-                        content: msg.content
-                          .replace(/~~~agentupdate\s*\n[\s\S]*?\n~~~/g, '')
-                          .replace(/~~~agentcreated\s*\n[\s\S]*?\n~~~/g, '')
-                          .trim()
+                        content:
+                          msg.role === 'assistant' &&
+                          typeof msg.content === 'string'
+                            ? visibleReply(msg.content)
+                            : msg.content
                       })) as any
                     }
                   />
@@ -510,31 +569,56 @@ export function AgentCreatorChat({
             </>
           ) : (
             // Centered empty state
-            <div className="flex flex-1 flex-col items-center justify-center px-4">
-              <div className="w-full max-w-2xl space-y-8 text-center">
+            <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 py-6">
+              <div className="my-auto w-full max-w-2xl space-y-6 text-center sm:space-y-8">
                 <div className="space-y-3">
-                  <h1 className="font-switzer text-4xl font-bold tracking-tight text-black-primary dark:text-[#f5f8f7] md:text-5xl">
+                  <h1 className="font-switzer text-4xl font-bold tracking-tight text-black-primary md:text-5xl dark:text-[#f5f8f7]">
                     Build Your Agent
                   </h1>
                   <p className="font-switzer text-lg text-gray-secondary">
-                    Tell me about your agent or upload files to get started
+                    Describe what your agent should do. Add a link or file if
+                    you have one.
                   </p>
                 </div>
 
-                {/* Starter prompts */}
-                <div className="mx-auto w-full max-w-xl">
-                  <QuickSuggestions
-                    suggestions={STARTER_PROMPTS}
-                    onSelect={async value => {
-                      await append({
-                        id: nanoid(),
-                        content: value,
-                        role: 'user'
-                      })
-                    }}
-                    disabled={isLoading}
-                    className="grid grid-cols-2 gap-2.5"
-                  />
+                <div
+                  role="group"
+                  aria-label="Quick suggestions"
+                  className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3"
+                >
+                  {STARTER_PROMPTS.map(
+                    ({ label, compact, icon: Icon, prompt }) => (
+                      <button
+                        key={label}
+                        aria-label={label}
+                        type="button"
+                        disabled={isLoading || isUploading}
+                        onClick={() =>
+                          append({
+                            id: nanoid(),
+                            content: prompt,
+                            role: 'user'
+                          })
+                        }
+                        className={cn(
+                          'group flex min-h-[56px] items-center gap-2 rounded-2xl border px-3 py-2 text-left font-switzer text-sm leading-tight font-medium sm:gap-3 sm:px-4',
+                          'border-[#dce4df] bg-white text-[#243333] hover:border-[#94bd78] hover:bg-[#f4faef]',
+                          'dark:border-[#38494a] dark:bg-[#1b2929] dark:text-[#edf3ef] dark:hover:border-[#789b65] dark:hover:bg-[#273933]',
+                          'transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#82b95a] disabled:opacity-50'
+                        )}
+                      >
+                        <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-[#edf6e6] text-[#456a36] transition-colors group-hover:bg-[#dff2d1] dark:bg-[#2b4034] dark:text-[#b5e98b] dark:group-hover:bg-[#38513d]">
+                          <Icon
+                            aria-hidden="true"
+                            className="size-[18px]"
+                            strokeWidth={1.8}
+                          />
+                        </span>
+                        <span className="hidden sm:inline">{label}</span>
+                        <span className="sm:hidden">{compact}</span>
+                      </button>
+                    )
+                  )}
                 </div>
 
                 {/* Input centered below header */}
@@ -562,7 +646,7 @@ export function AgentCreatorChat({
                     }}
                     input={input}
                     setInput={setInput}
-                    isLoading={isLoading}
+                    isLoading={isLoading || isUploading || isCreating}
                     {...promptFormProps}
                   />
                 </div>
@@ -590,16 +674,20 @@ export function AgentCreatorChat({
               )}
               <div className="space-y-2 px-4 py-3">
                 {!createdAgentId && isReadyToCreate && (
-                  <div className="flex items-center justify-between gap-3 rounded-xl border border-[#e4e3e3] bg-[#e6ede6] px-3 py-2 text-xs text-[#222f30] dark:border-[#344348] dark:bg-[#344348] dark:text-[#f5f8f7]">
+                  <div
+                    className={cn(
+                      'flex items-center justify-between gap-3 rounded-xl border border-[#e4e3e3] bg-[#e6ede6] px-3 py-2 text-xs text-[#222f30] dark:border-[#344348] dark:bg-[#344348] dark:text-[#f5f8f7]',
+                      isPreviewOpen && 'lg:hidden'
+                    )}
+                  >
                     <p className="font-switzer">
-                      Your agent draft is ready. Say &quot;create it&quot; or
-                      click Create Agent.
+                      Review your draft before creating your agent.
                     </p>
                     <Button
                       size="sm"
                       aria-label="Create agent from chat draft"
                       onClick={handleCreateAgent}
-                      disabled={isCreating}
+                      disabled={isCreating || isUploading || isLoading}
                       className="shrink-0"
                     >
                       {isCreating ? 'Creating…' : 'Create Agent'}
@@ -629,7 +717,7 @@ export function AgentCreatorChat({
                   }}
                   input={input}
                   setInput={setInput}
-                  isLoading={isLoading}
+                  isLoading={isLoading || isUploading || isCreating}
                   {...promptFormProps}
                 />
               </div>
@@ -638,29 +726,24 @@ export function AgentCreatorChat({
         )}
       </div>
 
-      {/* Right Side: Form Preview (30%) */}
       {isPreviewOpen ? (
-        <div
-          className={cn(
-            'transition-all duration-300 ease-in-out',
-            mobileView === 'chat'
-              ? 'hidden lg:block'
-              : 'flex flex-1 lg:flex-none'
-          )}
-        >
+        <DraftPanel mobile={mobileView === 'form'}>
           <AgentBuilderFormPreview
             formData={formData}
             onFormChange={setFormData}
             onCreateAgent={handleCreateAgent}
             isCreating={isCreating}
-            isUploading={isUploading}
+            isUploading={isUploading || isLoading}
             userId={userId}
-            className="w-full shrink-0 lg:w-[400px]"
-            onClose={() => setIsPreviewOpen(false)}
+            className="w-full min-w-0"
+            onClose={() => {
+              setMobileView('chat')
+              setIsPreviewOpen(false)
+            }}
           />
-        </div>
+        </DraftPanel>
       ) : (
-        <div className="hidden w-12 shrink-0 items-center justify-center border-l border-[#e4e3e3] transition-all duration-300 ease-in-out dark:border-[#344348] lg:flex">
+        <div className="hidden w-12 shrink-0 items-center justify-center border-l border-[#e4e3e3] transition-all duration-300 ease-in-out lg:flex dark:border-[#344348]">
           <Button
             size="sm"
             variant="ghost"

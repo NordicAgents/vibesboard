@@ -8,14 +8,13 @@ import { BUILTIN_AGENT_TOOLS } from '@vibesboard/agents/constants'
 import {
   type AgentToolType,
   type QuickSuggestionsMode,
-  type RetrievalStrategy,
   type VibeAgentTool
 } from '@vibesboard/contracts'
 import { AgentBuilderHelper } from './agent-builder-helper'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { Switch } from '@/components/ui/switch'
+import { AnonymousChatSwitch } from './anonymous-chat-switch'
 import {
   Card,
   CardContent,
@@ -24,30 +23,6 @@ import {
   CardTitle
 } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { cn } from '@vibesboard/utils'
-
-const RETRIEVAL_OPTIONS: {
-  value: RetrievalStrategy
-  label: string
-  hint: string
-}[] = [
-  {
-    value: 'direct',
-    label: 'Direct',
-    hint: 'Load full file content into every conversation.'
-  },
-  {
-    value: 'rag',
-    label: 'RAG',
-    hint: 'Search relevant sections on demand using vector search.'
-  },
-  {
-    value: 'bash',
-    label: 'Bash',
-    hint: 'Give the agent shell commands to analyze files in a sandbox.'
-  }
-]
-
 interface AgentBuilderProps {
   userId: string
 }
@@ -65,13 +40,14 @@ export function AgentBuilder({ userId }: AgentBuilderProps) {
   const [quickSuggestionsMode, setQuickSuggestionsMode] =
     useState<QuickSuggestionsMode>('smart')
   const [quickSuggestionsCount, setQuickSuggestionsCount] = useState<number>(4)
-  const [retrievalStrategy, setRetrievalStrategy] =
-    useState<RetrievalStrategy>('direct')
   const [fileKeys, setFileKeys] = useState<string[]>([])
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
 
-  const toolOptions = useMemo(() => Object.values(BUILTIN_AGENT_TOOLS), [])
+  const toolOptions = useMemo(
+    () => [BUILTIN_AGENT_TOOLS['builtin:web_fetch']],
+    []
+  )
 
   const toolsPayload: VibeAgentTool[] = selectedTools.map(tool => ({
     ...(BUILTIN_AGENT_TOOLS[tool as keyof typeof BUILTIN_AGENT_TOOLS] ?? {
@@ -167,8 +143,7 @@ export function AgentBuilder({ userId }: AgentBuilderProps) {
           fileKeys,
           tools: toolsPayload,
           quickSuggestionsMode,
-          quickSuggestionsCount,
-          retrievalStrategy
+          quickSuggestionsCount
         })
       })
 
@@ -239,16 +214,8 @@ export function AgentBuilder({ userId }: AgentBuilderProps) {
                 rows={8}
               />
             </div>
-            <div className="bg-beige-bg/30 flex flex-col gap-2 rounded-2xl border border-black-10 p-4 dark:border-border dark:bg-background/30 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="font-switzer text-sm font-medium text-black-primary dark:text-foreground">
-                  Allow anonymous chat
-                </p>
-                <p className="font-switzer text-xs text-gray-secondary">
-                  Visitors can message this agent without signing in.
-                </p>
-              </div>
-              <Switch
+            <div className="flex flex-col gap-2 rounded-2xl border border-black-10 bg-beige-bg/30 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-border dark:bg-background/30">
+              <AnonymousChatSwitch
                 checked={allowAnonymous}
                 onCheckedChange={value => setAllowAnonymous(value)}
               />
@@ -263,7 +230,7 @@ export function AgentBuilder({ userId }: AgentBuilderProps) {
                 Tools & context
               </CardTitle>
               <CardDescription className="font-switzer text-gray-secondary">
-                Enable optional tools and upload files for RAG.
+                Upload reference files. Larger files are searched automatically.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -339,53 +306,6 @@ export function AgentBuilder({ userId }: AgentBuilderProps) {
         <Card className="rounded-3xl border-black-10 bg-purewhite-bg shadow-lg dark:border-border dark:bg-card">
           <CardHeader>
             <CardTitle className="font-switzer text-2xl font-bold text-black-primary dark:text-foreground">
-              File Retrieval Strategy
-            </CardTitle>
-            <CardDescription className="font-switzer text-gray-secondary">
-              Controls how this agent reads its uploaded files during
-              conversations.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {RETRIEVAL_OPTIONS.map(opt => {
-              const selected = retrievalStrategy === opt.value
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setRetrievalStrategy(opt.value)}
-                  className={cn(
-                    'flex w-full items-start gap-3 rounded-md border p-3 text-left transition-colors',
-                    selected
-                      ? 'border-primary bg-primary/5'
-                      : 'hover:border-muted-foreground/30 hover:bg-muted/40'
-                  )}
-                >
-                  <div
-                    className={cn(
-                      'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border',
-                      selected ? 'border-primary' : 'border-muted-foreground/40'
-                    )}
-                  >
-                    {selected && (
-                      <div className="size-2 rounded-full bg-primary" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <span className="text-sm font-medium">{opt.label}</span>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {opt.hint}
-                    </p>
-                  </div>
-                </button>
-              )
-            })}
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-3xl border-black-10 bg-purewhite-bg shadow-lg dark:border-border dark:bg-card">
-          <CardHeader>
-            <CardTitle className="font-switzer text-2xl font-bold text-black-primary dark:text-foreground">
               Quick suggestions
             </CardTitle>
             <CardDescription className="font-switzer text-gray-secondary">
@@ -424,7 +344,7 @@ export function AgentBuilder({ userId }: AgentBuilderProps) {
             </div>
 
             {quickSuggestionsMode !== 'off' && (
-              <div className="bg-beige-bg/30 flex items-center justify-between rounded-2xl border border-black-10 p-4 dark:border-border dark:bg-background/30 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center justify-between rounded-2xl border border-black-10 bg-beige-bg/30 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-border dark:bg-background/30">
                 <div>
                   <p className="font-switzer text-sm font-medium text-black-primary dark:text-foreground">
                     Suggestions count

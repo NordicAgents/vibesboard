@@ -1,63 +1,23 @@
 ---
-title: 'Knowledge base & RAG'
-description: 'Ground agents in your documents with retrieval-augmented generation.'
+title: 'Knowledge base'
+description: 'Help your agent answer questions from uploaded files and links.'
 ---
 
-# Knowledge base & RAG
+# Knowledge base
 
-Upload documents to an agent and it can answer from them instead of from the model's general knowledge. Files go browser → bucket via a signed URL, then a server-side pipeline extracts text, splits it into overlapping chunks, embeds each chunk, and writes the vectors to Postgres (`pgvector`). At chat time the agent's **File Retrieval Strategy** decides whether those files are pasted into context wholesale, searched semantically on demand, or mounted into a sandboxed shell.
+Open **Knowledge → Upload Files** and choose your reference documents. Once uploaded, they are available to the agent automatically. Only attach information that visitors are allowed to learn.
 
-## What the Knowledge tab controls
+## How your agent uses files
 
-The agent editor's **Knowledge** tab renders one card, **Tools & Files**:
+The agent reads the smallest files first, up to 18,000 characters of extracted text in total. For documents that do not fit, it searches for relevant passages using the visitor’s question.
 
-- **Web Fetch** — adds the `builtin:web_fetch` tool so the agent can pull a URL mid-conversation.
-- **Source URLs** — up to 5 URLs listed inline under Web Fetch. These are _pre-fetched into context_ on every turn by whichever retrieval strategy is active, independently of the Web Fetch toggle.
-- **File search** — adds the `builtin:file_search` tool. Both switches are staged locally and only persist when you press **Save Tools**.
-- **Reference Files** — an upload button plus a drag-and-drop zone, then the list of attached files with per-file download and delete.
+The agent combines exact words and identifiers with matches based on meaning. While indexing is in progress, it can still look for matching words in readable text. Try asking about a specific product name or phrase. Scanned documents without readable text need text extraction before upload.
 
-The **File Retrieval Strategy** picker is _not_ on this tab — it lives in the agent editor's right sidebar, alongside a second copy of Tools & Files.
+Each file shows its indexing status. Temporary errors retry automatically. If indexing fails, read the reason beside the file and select **Retry** after correcting the problem.
 
-<Callout type="note" title="The file list shows keys, not status">
-  The Reference Files list is built from the agent's `fileKeys` array, so a file
-  appears there whether or not indexing succeeded. Per-file status (`pending` /
-  `processing` / `indexed` / `failed`) and the stored `processingError` are only
-  visible via `GET /api/agents/{id}/files`.
-</Callout>
+## Links
 
-## File retrieval strategies
-
-Every agent has a `retrievalStrategy` of `direct` (the default), `rag`, or `bash`. It changes which files reach the model and which tools the model gets.
-
-| Strategy | What happens to files                                             | Real budget                                                                     | Tool injected |
-| -------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------- |
-| `direct` | Full text of every file is loaded into context on every turn      | 18,000 chars for files (60% of a 30,000-char ceiling)                           | none          |
-| `rag`    | Files are not preloaded; the model searches them when it wants to | 8 chunks per search by default                                                  | `file_search` |
-| `bash`   | Files are written into an in-memory virtual filesystem            | 200,000 chars per file; 4,000-char commands, 8,000-char stdout, 10s per command | `bash`        |
-
-Source URLs behave identically under all three: the first 5 are fetched and appended while the running total stays within 30,000 characters.
-
-### Direct
-
-`DirectRetriever` reads every attached file in full, sorts them **smallest first**, and appends each one whose length still fits the 18,000-character file budget. Anything that doesn't fit is skipped and sets an overflow flag. When nothing overflowed and the agent has at least one file, `buildAgentContext` strips `file_search` from the toolkit entirely — the model already has the documents, so searching them would be redundant. If something did overflow, `file_search` survives (assuming the toggle is on) as an escape hatch for the files that were left out.
-
-### RAG
-
-`RagRetriever` preloads nothing. It injects its own `file_search` tool whose description says it uses semantic search, and whose `limit` parameter defaults to 8 matches. It is injected when the agent has files **and the File search switch is on**, and it takes precedence over the built-in `file_search` on name collision — so under `rag` the tool the model sees is the retriever's semantic one. The switch used to be ignored here: the retriever injected on "does the agent have files" alone and overrode the toolkit by name, so turning File search off appeared to do nothing under RAG. Source URLs are unaffected by the switch — they are context, not a file tool.
-
-<Callout type="note" title="Google models take a different path">
-  For a `google` provider spec with `retrievalStrategy: 'rag'`, the runtime
-  skips tool calling and pre-searches the knowledge base with the last user
-  message, splicing the top 8 matches straight into context. This works around
-  Google thinking models requiring `thought_signature` to be echoed back in tool
-  responses, which the pinned `@ai-sdk/google` doesn't support.
-</Callout>
-
-### Bash
-
-`BashRetriever` downloads each file, truncates it at 200,000 characters, and writes it to `/home/user/project/` in a `just-bash` in-memory sandbox (filenames sanitised to `[a-zA-Z0-9._-]`, leading dots stripped, `..` collapsed). It then injects a `bash` tool and a context hint listing the available paths. The sandbox advertises `grep`, `rg`, `awk`, `sed`, `head`, `tail`, `cat`, `sort`, `uniq`, `wc`, `cut`, `tr`, `jq`, `xan`, `yq`, `find`, `ls`, and `diff`, with no network and no host filesystem access. Writes persist across calls within one conversation turn; the sandbox is discarded on `dispose()`.
-
-Per-call limits: commands over 4,000 characters are truncated, stdout is clipped to 8,000 characters and stderr to 500, and a command that runs longer than 10 seconds is rejected. Execution limits also cap call depth (50), command count (500), and loop/awk/sed iterations (5,000 each).
+Add up to five source URLs to load reference pages automatically. Turn on **Web Search** if you also want the agent to read links shared in chat.
 
 ## The indexing pipeline
 
@@ -84,27 +44,27 @@ The file goes directly from the browser to object storage with the same `Content
 </Step>
 <Step title="Extract, chunk, embed, index">
 
-Text is extracted by MIME type, then split into **1,200-character chunks with 200 characters of overlap** (the cursor advances 1,000 characters per chunk). Chunks are embedded through the tenant's `embed`-task provider if one is configured, otherwise the platform key — see [Bring your own LLM](/docs/platform/bring-your-own-llm). `replaceFileChunks` deletes the file's rows from all four embedding tables, then inserts into the one matching the vector's dimension, storing a `to_tsvector('english', …)` alongside each chunk. Finally the `files` row flips to `indexed` and records which provider kind embedded it.
+Text is extracted by MIME type, then split into **1,200-character chunks with 200 characters of overlap** (the cursor advances 1,000 characters per chunk). Chunks are embedded in batches of up to 48 through the tenant's `embed`-task provider if one is configured, otherwise the platform key — see [Bring your own LLM](/docs/platform/bring-your-own-llm). `replaceFileChunks` deletes the file's rows from all embedding tables, then inserts into the one matching the vector's dimension, storing a `to_tsvector('english', …)` alongside each chunk. Finally the `files` row flips to `indexed` and records which provider kind embedded it.
 
 </Step>
 </Steps>
 
-Vectors are sharded across four tables by dimension so several providers can coexist in one deployment: `embeddings_1536` (OpenAI `text-embedding-3-small`), `embeddings_384` (e5 / Google Cloud MaaS), `embeddings_1024` (BGE, Arctic Embed), and `embeddings` (768-dim, the Ollama `nomic-embed-text` default). Each has its own HNSW index using `vector_cosine_ops`.
+Vectors are sharded across five tables by dimension so several providers can coexist in one deployment: `embeddings_1536` (OpenAI `text-embedding-3-small`), `embeddings_384` (e5 / Google Cloud MaaS), `embeddings_1024` (BGE, Arctic Embed), `embeddings_2048` (Nemotron), and `embeddings` (768-dim, the Ollama `nomic-embed-text` default). Each has its own HNSW index using `vector_cosine_ops`.
 
 ## Supported file types
 
 The API's allow-list and the picker's `accept` attribute are close but not identical, and acceptance at upload does not guarantee extraction.
 
-| Type                                | Extraction                                                                      |
-| ----------------------------------- | ------------------------------------------------------------------------------- |
-| `.pdf`                              | `pdf-parse` text layer                                                          |
-| `.txt`, `.md`, `.csv`               | UTF-8 decode, whitespace normalised                                             |
-| `.json`                             | UTF-8 decode (raw JSON text)                                                    |
+| Type                                | Extraction                                                                                               |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `.pdf`                              | `pdf-parse` text layer                                                                                   |
+| `.txt`, `.md`, `.csv`               | UTF-8 decode, whitespace normalised                                                                      |
+| `.json`                             | UTF-8 decode (raw JSON text)                                                                             |
 | `.html`, `.htm`                     | Readable-text extraction — `script`/`style`/`noscript`/`template` dropped whole, remaining tags stripped |
-| `.docx`                             | `mammoth.extractRawText`                                                        |
-| `.xlsx`                             | ExcelJS; one comma-joined block per sheet, headed `# Sheet: <name>`             |
-| Images (png/jpeg/gif/webp/tiff/svg) | Vision-model pass: "extract all visible text … and provide a short description" |
-| `.doc`, `.xls`, `.ppt`, `.pptx`     | Rejected up front with an actionable message — see the warning below            |
+| `.docx`                             | `mammoth.extractRawText`                                                                                 |
+| `.xlsx`                             | ExcelJS; one comma-joined block per sheet, headed `# Sheet: <name>`                                      |
+| Images (png/jpeg/gif/webp/tiff/svg) | Vision-model pass: "extract all visible text … and provide a short description"                          |
+| `.doc`, `.xls`, `.ppt`, `.pptx`     | Rejected up front with an actionable message — see the warning below                                     |
 
 `application/xml` is on the API allow-list but missing from the file picker's `accept` list, so XML can be uploaded via the API but not chosen in the dialog. `application/octet-stream` is also accepted, which is how files whose MIME the browser can't guess still get through — they end up on the raw-decode fallback path.
 
@@ -142,31 +102,9 @@ to PDF, before uploading.
 
 ## How retrieval works at chat time
 
-When `file_search` runs, `searchAgentFileChunks` calls `retrieveContext`, which:
+The agent checks which files are still attached. It reuses a temporary index of the extracted text until the files change or the cache expires. Indexed files do not need to be downloaded from storage during chat.
 
-1. Embeds the query with the tenant's resolved embedder and picks the embedding table by the query vector's dimension.
-2. Runs a cosine search (`ORDER BY` cosine distance, `LIMIT topK`) over that one table, joined to `files` on `agentId` and scoped by `tenantId`. Reported `similarity` is `1 - distance`.
-3. If — and only if — that returns **zero rows**, falls back to Postgres full-text search: `plainto_tsquery('english', …)` ranked by `ts_rank`, run across all four tables and merged.
-
-Matches come back to the model as `File: <name>` / `Snippet:` blocks.
-
-<Callout type="note" title="The relevance floor works, but nothing sets it">
-  `RetrievalConfig.minSimilarity` is a real filter: matches below it are dropped
-  *before* the "did vector search find anything" check, so a result set that is
-  entirely too weak falls through to the keyword fallback instead of returning
-  poor matches. Keyword rows are exempt — they carry `similarity: null` and no
-  score comparable to cosine distance.
-
-  It defaults to **no floor**, and `searchAgentFileChunks` — the only caller on
-  the chat path — does not pass one. So in a stock deployment a query still
-  returns its nearest 8 chunks however poorly they match. The right value
-  depends on your embedding model and corpus; there is no safe guess, which is
-  why none is baked in.
-
-  Separately, the `maxContextChars` budget (6,000) only trims
-  `RAGContext.context`, and the `file_search` path returns `chunks` instead — so
-  that number does not cap what the model receives.
-</Callout>
+For larger collections, the agent looks for both matching words and similar meanings. The first helps with names and product codes. The second helps when a visitor uses different wording. The agent combines both rankings and uses up to eight relevant passages in its answer. This happens automatically, even on models without tool support.
 
 ## Re-embedding after a provider change
 
@@ -182,10 +120,11 @@ That button calls `POST /api/agents/{id}/reembed`, which re-runs the full ingest
   task-routed to `embed` and genuinely stale, alarming when a default changed in
   a way that never touched embeddings. It is resolved server-side now.
 
-  Two limits remain. If the server cannot resolve a provider it returns `null`
-  and the client treats that as not-stale rather than guessing, so the banner
-  stays hidden. And re-embed only iterates files already at `indexed`; anything
-  sitting at `failed` is skipped and has to be deleted and re-uploaded.
+Two limits remain. If the server cannot resolve a provider it returns `null`
+and the client treats that as not-stale rather than guessing, so the banner
+stays hidden. And re-embed only iterates files already at `indexed`; anything
+sitting at `failed` is skipped and has to be deleted and re-uploaded.
+
 </Callout>
 
 ## Troubleshooting

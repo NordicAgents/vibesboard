@@ -1,3 +1,4 @@
+import { parseAnswers } from '@vibesboard/agents/collector-response'
 import { NextRequest, NextResponse } from 'next/server'
 import { type Message } from '@vibesboard/contracts'
 
@@ -144,7 +145,9 @@ export async function POST(
     const tenantId = agent.tenantId!
     const body = await req.json()
     const isEmbed = body.embed === true
-    const externalId = await ensureExternalSessionId({ crossOrigin: isEmbed })
+    const externalId = await ensureExternalSessionId(agentId, {
+      crossOrigin: isEmbed
+    })
     const payload = publicAgentChatRequestSchema.parse({
       ...body,
       externalId
@@ -216,7 +219,7 @@ export async function POST(
     retryHeaders = {
       'x-conversation-id': conversation.id,
       ...(isEmbed
-        ? { [VISITOR_TOKEN_HEADER]: signVisitorToken(externalId) }
+        ? { [VISITOR_TOKEN_HEADER]: signVisitorToken(externalId, agentId) }
         : {})
     }
 
@@ -230,6 +233,13 @@ export async function POST(
         })
     const savedHistory = history.filter(m => !isAutomaticMessage(m))
     const normalizedMessages = recentMessages(history)
+
+    if (conversation.closedAt) {
+      return NextResponse.json(
+        { error: 'This chat has ended. Start a new chat.' },
+        { status: 409 }
+      )
+    }
 
     // Determine which agent actually handles this request
     let activeAgent = agent
@@ -416,9 +426,25 @@ export async function POST(
       })
     }
 
+    const collecting =
+      activeAgent.mode === 'collector' && activeAgent.id === agent.id
+    const responseInstructions = collecting
+      ? `
+After the visible response, before any completion or suggestion markers, always output one private comment:
+<!--ANSWERS:{"Field label":"exact answer"}-->
+Only include fields answered or corrected in the latest visitor message. Copy each value exactly from the visitor's message without surrounding explanation. Do not copy examples, previous answers, or rejected values. If no new answer use {}. For a correction reuse the original field label and give the replacement only.
+${agent.collectionFields?.length ? 'Use only these exact labels: ' + JSON.stringify(agent.collectionFields.map(field => field.label)) : 'Use consistent, short labels for the requested fields throughout this conversation.'}
+`
+      : ''
     const stream = await runAgentStream({
-      agent: activeAgent,
+      agent: collecting
+        ? {
+            ...activeAgent,
+            instructions: activeAgent.instructions + responseInstructions
+          }
+        : activeAgent,
       messages: agentMessages,
+      toolContext: { visitor: { externalId, conversationId: conversation.id } },
       handoffTargetNames,
       remainingResponses,
       webVisitor: true,
@@ -438,6 +464,20 @@ export async function POST(
           agentId: agent.id,
           conversationId: conversation.id,
           messages: nextMessages,
+          ...(collecting
+            ? {
+                collectorTurn: {
+                  fields: agent.collectionFields ?? [],
+                  values: parseAnswers(
+                    completion,
+                    normalizedMessages.filter(m => m.role === 'user').at(-1)
+                      ?.content ?? ''
+                  ),
+                  completed: reason === 'collection_complete',
+                  at: new Date().toISOString()
+                }
+              }
+            : {}),
           respondingAgentId: activeAgent.id
         })
 
@@ -561,7 +601,10 @@ export async function POST(
       activeAgent.maxResponses,
       agentResponseCount,
       handoffTargetNames,
-      { keepSuggestions: true }
+      activeAgent.quickSuggestionsMode === 'always' ||
+        activeAgent.quickSuggestionsMode === 'smart'
+        ? (activeAgent.quickSuggestionsCount ?? 4)
+        : 0
     )
 
     const currentRemainingResponses = activeAgent.maxResponses

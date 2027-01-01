@@ -42,7 +42,7 @@ export const AGENT_TEMPLATES: AgentTemplate[] = [
       instructions:
         "You are a friendly lead qualification agent. Your goal is to collect the visitor's name, email, company, and what they're looking for. Be conversational, not robotic. Ask one question at a time.",
       greetingText:
-        "Welcome! I'd love to learn a bit about you so we can help.",
+        "Welcome! What’s your full name?",
       mode: 'collector',
       quickSuggestionsMode: 'always',
       collectionFields: [
@@ -75,7 +75,7 @@ export const AGENT_TEMPLATES: AgentTemplate[] = [
       instructions:
         'You take appointment requests. Collect the name, email, preferred date and time, and the reason for the meeting. Repeat the details back before completing. Say that the team will confirm the appointment; it is not booked yet.',
       greetingText:
-        'Hi! I can take your appointment request. What is your name?',
+        "Hi! I can help schedule your appointment. What’s your full name?",
       mode: 'collector',
       quickSuggestionsMode: 'always',
       collectionFields: [

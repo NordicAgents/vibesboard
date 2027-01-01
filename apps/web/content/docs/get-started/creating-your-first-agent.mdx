@@ -23,11 +23,9 @@ your workspace until you explicitly create the agent.
 
 <Steps>
 <Step title="Start from a prompt, a URL, or files">
-On the empty builder screen, either pick a starter prompt ("Customer support agent
-for my business", "Lead collection bot that captures visitor info", "FAQ assistant
-that answers from my documents", "Feedback collection bot for visitor reviews"),
-type your own description, paste a website URL, or attach files from the message
-composer.
+Choose a starter to draft an agent for customer support, lead capture, FAQs,
+appointments, room bookings, or feedback. You can also describe the agent in
+your own words, paste a website URL, or attach files.
 
 Pasting a URL fetches the page server-side and adds its title, description, and
 extracted text to the assistant's context automatically, so you don't need to
@@ -46,13 +44,11 @@ or what tone it should use for a plain description.
 <Step title="Review the proposed draft">
 The assistant replies with a suggested name, instructions, and greeting, and streams
 an update that fills in the live preview panel on the right in real time — you don't
-have to copy anything over by hand. It also proposes tools and, when your uploaded
-files are large or numerous, switches the retrieval strategy to RAG instead of
-loading files directly into context.
+have to copy anything over by hand. Uploaded files are searched automatically.
 </Step>
 <Step title="Edit anything directly">
 Every field in the preview panel is editable on its own — name, instructions,
-greeting, tool toggles, source URLs, retrieval strategy, mode, response limits, quick
+greeting, Web Search, source URLs, mode, response limits, quick
 suggestions, and the anonymous-access switch. You can keep chatting to have the
 assistant refine things, adjust fields by hand, or mix both.
 </Step>
@@ -71,7 +67,7 @@ kicks off background processing to index them for retrieval.
 
 </Step>
 <Step title="Share or configure">
-On success you land on a confirmation screen with two shortcuts: **Share Link**
+On success, select **Add knowledge** to upload files and try chat. You can also use **Share Link**
 (`/agents/:id?tab=share`) and **Configure** (`/agents/:id?tab=setup`). You can also
 just start chatting with the new agent directly from its page.
 </Step>
@@ -79,18 +75,18 @@ just start chatting with the new agent directly from its page.
 
 ## What the live preview controls
 
-| Field                                 | What it does                                                                                                                                                                                                    |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Name                                  | 2–120 characters.                                                                                                                                                                                               |
-| Instructions                          | System prompt / behavior — 10+ characters required.                                                                                                                                                             |
-| Greeting Message                      | First message visitors see when they open a chat.                                                                                                                                                               |
-| Tools                                 | Built-in tools the agent can call: **Web Fetch**, **File Search**, **Bash** (shell commands over a sandboxed view of the agent's uploaded files).                                                               |
-| Source URLs                           | Up to 5 URLs whose fetched content is kept as context; add or remove them here.                                                                                                                                 |
-| File Retrieval Strategy               | `Direct` (load whole files into context), `RAG` (vector search on demand), or `Bash` (query structured files — CSV/JSON/YAML — via shell commands). See [knowledge base & RAG](/docs/build/knowledge-base-rag). |
-| Agent Mode                            | `Answers questions` (answers questions) or `Collects details` (walks a structured field list).                                                                                                                  |
-| Max responses per session / per agent | Optional caps on AI replies; blank means unlimited.                                                                                                                                                             |
-| Quick suggestions                     | `Off`, `Smart`, or `Always`, plus how many suggestion chips (1–5) to show.                                                                                                                                      |
-| Allow anonymous chat                  | Whether visitors can chat without signing in.                                                                                                                                                                   |
+| Field            | What it does                                                                    |
+| ---------------- | ------------------------------------------------------------------------------- |
+| Name             | 2–120 characters.                                                               |
+| Instructions     | System prompt / behavior — 10+ characters required.                             |
+| Greeting Message | First message visitors see when they open a chat.                               |
+| Tools            | Enable **Web Search** to read links shared in chat.                             |
+| Source URLs      | Up to 5 URLs whose fetched content is kept as context; add or remove them here. |
+
+| Agent Mode | `Info Provider` (answers questions) or `Info Collector` (walks a structured field list). |
+| Max responses per session / per agent | Optional caps on AI replies; blank means unlimited. |
+| Quick suggestions | `Off`, `Smart`, or `Always`, plus how many suggestion chips (1–5) to show. |
+| Allow anonymous chat | Whether visitors can chat without signing in. |
 
 <Callout type="warning" title="Anonymous chat is on by default">
   The builder pre-checks **Allow anonymous chat**, so a freshly created agent is
@@ -120,8 +116,8 @@ an error asking you to add a provider in **Settings → LLM Providers**.
 ## Next steps
 
 <Cards>
-  <Card href="/docs/build/knowledge-base-rag" title="Knowledge base & RAG">
-    Upload more files and tune how the agent retrieves them.
+  <Card href="/docs/build/knowledge-base-rag" title="Knowledge base">
+    Learn how the agent uses uploaded files.
   </Card>
   <Card href="/docs/deploy/web-widget" title="Web widget">
     Embed the agent on your site as a chat widget.

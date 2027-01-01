@@ -6,11 +6,13 @@ import { withTestDb } from '@vibesboard/adapter-postgres/test-utils'
 import {
   agents,
   calendarConnections,
+  conversations,
   tenants,
   users,
 } from '@vibesboard/adapter-postgres/schema'
 
 import {
+  listVisitorBookings,
   findActiveBookingByAttendee,
   listBookingsForDay,
   listUpcomingBookings,
@@ -395,5 +397,19 @@ describe('booking persistence', () => {
       expect(stillActive.length).toBe(1)
       expect(stillActive[0].status).toBe('confirmed')
     })
+  })
+})
+
+it('only shows active appointments belonging to this visitor and agent', async () => {
+  await withTestDb(async ({ adminDb }) => {
+    const {tenantId,agentId,connId} = await seed(adminDb)
+    const conversationId = randomUUID()
+    await adminDb.insert(conversations).values({id:conversationId,tenantId,agentId,externalId:'visitor'})
+    const booking = await upsertBooking(baseBooking({tenantId, agentId, calendarConnectionId:connId,conversationId}),adminDb)
+    const list = (visitor:string) => listVisitorBookings(tenantId,agentId,visitor,adminDb)
+    expect(await list('other')).toEqual([])
+    expect(await list('visitor')).toMatchObject([{id:booking.id}])
+    await setBookingStatus(tenantId,booking.id,{status:'cancelled'},adminDb)
+    expect(await list('visitor')).toEqual([])
   })
 })

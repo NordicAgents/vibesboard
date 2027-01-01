@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import type { ReactNode } from 'react'
 import type {
   AgentBookingConfig,
   AgentCalendarAvailabilityConfig,
@@ -9,14 +8,15 @@ import type {
   AgentSchedulingConfig
 } from '@vibesboard/contracts'
 import type { CollectionField } from '@vibesboard/contracts'
+import type { ActionCapability } from '@vibesboard/agents/action-config'
 import {
-  getActionCapabilityStates,
-  type ActionCapability,
-  type ActionCapabilityState
-} from '@vibesboard/agents/action-config'
-import { cn } from '@vibesboard/utils'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
+  CalendarDays,
+  BedDouble,
+  CalendarSearch,
+  RefreshCw,
+  ChevronRight,
+  ChevronLeft
+} from 'lucide-react'
 import { AgentCalendarAvailabilitySettings } from './agent-calendar-availability-settings'
 import { AgentSchedulingSettings } from './agent-scheduling-settings'
 import { AgentBookingResourceConfig } from './agent-booking-resource-config'
@@ -37,82 +37,32 @@ interface Props {
   tenantId: string
   collectionFields: CollectionField[]
   initialCapability?: ActionCapability
+  hasChanges?: boolean
+  testUrl?: string
   allowAnonymous: boolean
   onGoToSetup?: () => void
 }
 
-function getStatusBadgeVariant(state: ActionCapabilityState) {
-  switch (state.status) {
-    case 'enabled':
-      return 'primary' as const
-    case 'ready':
-      return 'secondary' as const
-    case 'needs_setup':
-      return 'outline' as const
-    default:
-      return 'outline' as const
+const modes = [
+  {
+    key: 'scheduling',
+    name: 'Appointments',
+    description: 'Meetings and services',
+    icon: CalendarDays
+  },
+  {
+    key: 'booking',
+    name: 'Stays',
+    description: 'Rooms and properties',
+    icon: BedDouble
+  },
+  {
+    key: 'availability_only',
+    name: 'Availability only',
+    description: 'Check dates without booking',
+    icon: CalendarSearch
   }
-}
-
-// For the booking capability, "Ready" means "configured but the master toggle
-// is off" — render it as an unmistakable "Configured · OFF" so owners notice
-// the agent has no booking tools.
-function getBookingBadgeVariant(state: ActionCapabilityState) {
-  if (state.status === 'ready') return 'outline' as const
-  return getStatusBadgeVariant(state)
-}
-
-function getBookingBadgeLabel(state: ActionCapabilityState) {
-  if (state.status === 'ready') return 'Configured · OFF'
-  return state.statusLabel
-}
-
-interface DetailPanelProps {
-  title: string
-  description: string
-  state: ActionCapabilityState
-  badgeVariant: ReturnType<typeof getStatusBadgeVariant>
-  badgeLabel: string
-  extraWarning?: string
-  children: ReactNode
-}
-
-function DetailPanel({
-  title,
-  description,
-  state,
-  badgeVariant,
-  badgeLabel,
-  extraWarning,
-  children
-}: DetailPanelProps) {
-  return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <CardTitle className="text-base">{title}</CardTitle>
-            <p className="text-sm text-muted-foreground">{description}</p>
-          </div>
-          <div className="flex items-center gap-3">
-            <Badge variant={badgeVariant}>{badgeLabel}</Badge>
-          </div>
-        </div>
-        {state.blocker && (
-          <p className="pt-2 text-xs text-muted-foreground">{state.blocker}</p>
-        )}
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {extraWarning && (
-          <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-            {extraWarning}
-          </p>
-        )}
-        {children}
-      </CardContent>
-    </Card>
-  )
-}
+] as const
 
 export function AgentActionsFlow({
   schedulingConfig,
@@ -126,165 +76,181 @@ export function AgentActionsFlow({
   disabled,
   tenantId,
   collectionFields,
-  initialCapability = 'booking',
+  initialCapability,
+
+  hasChanges,
+  testUrl,
   allowAnonymous,
   onGoToSetup
 }: Props) {
-  const [activeCapability, setActiveCapability] =
-    useState<ActionCapability>(initialCapability)
-
-  const states = getActionCapabilityStates({
-    schedulingConfig,
-    dataConfig,
-    calendarAvailabilityConfig,
-    bookingConfig
-  })
-
-  const stateMap = Object.fromEntries(
-    states.map(state => [state.capability, state])
-  ) as Record<ActionCapability, ActionCapabilityState>
-
+  const enabled = {
+    scheduling: schedulingConfig?.enabled,
+    booking: bookingConfig?.enabled,
+    availability_only: calendarAvailabilityConfig?.enabled
+  }
+  const active = modes.filter(m => enabled[m.key])
+  const [panel, setPanel] = useState<ActionCapability | null>(
+    initialCapability ?? null
+  )
+  const preferred =
+    active[0]?.key ??
+    (bookingConfig?.resources?.length ? 'booking' : 'scheduling')
+  function switchMode(next: ActionCapability) {
+    if (next !== 'scheduling' && schedulingConfig?.enabled)
+      onSchedulingConfigChange({ ...schedulingConfig, enabled: false })
+    if (next !== 'booking' && bookingConfig?.enabled)
+      onBookingConfigChange({ ...bookingConfig, enabled: false })
+    if (next !== 'availability_only' && calendarAvailabilityConfig?.enabled)
+      onCalendarAvailabilityConfigChange({
+        ...calendarAvailabilityConfig,
+        enabled: false
+      })
+  }
+  const actions = [
+    {
+      title: 'Bookings',
+      icon: CalendarDays,
+      detail: active.length
+        ? active.map(m => m.name).join(' · ')
+        : 'Schedule appointments, reserve rooms or check dates',
+      configured: active.length > 0,
+      target: preferred
+    },
+    {
+      title: 'Data sync',
+      icon: RefreshCw,
+      detail: 'Send collected answers to a connected service',
+      configured: dataConfig?.enabled,
+      target: 'data' as const
+    }
+  ]
+  if (!panel)
+    return (
+      <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+        {actions.map(({ title, icon: Icon, detail, configured, target }) => (
+          <button
+            type="button"
+            key={title}
+            onClick={() => setPanel(target)}
+            className="flex w-full items-center gap-3 p-4 text-left font-switzer hover:bg-muted/50 sm:gap-4 sm:p-5"
+          >
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted">
+              <Icon className="size-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">{title}</span>
+              <span className="block text-sm text-muted-foreground">
+                {detail}
+              </span>
+            </span>
+            <span className="hidden text-sm font-medium sm:block">
+              {configured ? 'Manage' : 'Set up'}
+            </span>
+            <ChevronRight className="size-4 shrink-0" />
+          </button>
+        ))}
+      </div>
+    )
+  const booking = panel !== 'data'
   return (
-    <div className="space-y-6 pb-8">
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">Choose Capabilities</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            Pick a capability to configure. Only the selected capability is
-            shown below — switch any time.
-          </p>
-
-          <div className="grid gap-3 md:grid-cols-2">
-            {states.map(state => {
-              const isBooking = state.capability === 'booking'
-              const variant = isBooking
-                ? getBookingBadgeVariant(state)
-                : getStatusBadgeVariant(state)
-              const label = isBooking
-                ? getBookingBadgeLabel(state)
-                : state.statusLabel
-              return (
-                <button
-                  key={state.capability}
-                  type="button"
-                  onClick={() => setActiveCapability(state.capability)}
-                  className={cn(
-                    'rounded-xl border p-4 text-left transition-colors',
-                    activeCapability === state.capability
-                      ? 'border-primary/40 bg-primary/5'
-                      : 'border-border bg-card hover:bg-muted/40'
-                  )}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-medium">{state.title}</p>
-                        {state.recommended && (
-                          <Badge variant="outline">Recommended</Badge>
-                        )}
-                      </div>
-                      <p className="text-sm text-muted-foreground">
-                        {state.summary}
-                      </p>
-                    </div>
-                    <Badge variant={variant}>{label}</Badge>
-                  </div>
-                  {isBooking && state.status === 'ready' && (
-                    <p className="mt-3 text-xs text-amber-600 dark:text-amber-400">
-                      Booking tools will not be available to the agent until
-                      Enable simple booking is on.
-                    </p>
-                  )}
-                </button>
-              )
-            })}
+    <div className="mx-auto max-w-3xl space-y-4 pb-6">
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setPanel(null)}
+          className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ChevronLeft className="size-4" />
+          All actions
+        </button>
+        {booking && !hasChanges && enabled[panel] && testUrl && (
+          <a
+            href={testUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-full border border-border px-4 py-2 text-sm hover:bg-muted"
+          >
+            Test in chat ↗
+          </a>
+        )}
+      </div>
+      {booking && (
+        <>
+          <h2 className="text-xl font-semibold tracking-tight">
+            What can visitors do?
+          </h2>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {modes.map(({ name, key, description, icon: Icon }) => (
+              <button
+                type="button"
+                key={key}
+                aria-pressed={key === panel}
+                onClick={() => setPanel(key)}
+                className="flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-left font-switzer hover:bg-muted aria-pressed:border-[#79a04c] aria-pressed:bg-[#93c95c]/10 sm:flex-col sm:items-start"
+              >
+                <Icon className="size-5 shrink-0" />
+                <span>
+                  <span className="block text-sm font-semibold">{name}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {description}
+                  </span>
+                </span>
+              </button>
+            ))}
           </div>
-        </CardContent>
-      </Card>
-
-      {activeCapability === 'availability_only' && (
-        <DetailPanel
-          title="Availability Only"
-          description="Legacy single-resource availability check for one calendar."
-          state={stateMap.availability_only}
-          badgeVariant={getStatusBadgeVariant(stateMap.availability_only)}
-          badgeLabel={stateMap.availability_only.statusLabel}
-          extraWarning={
-            bookingConfig?.enabled && calendarAvailabilityConfig?.enabled
-              ? 'Simple Booking is active — Availability Only is ignored at runtime. Disable one to remove this warning.'
-              : undefined
-          }
-        >
-          <AgentCalendarAvailabilitySettings
-            config={calendarAvailabilityConfig}
-            onChange={onCalendarAvailabilityConfigChange}
-            disabled={disabled}
-            tenantId={tenantId}
-          />
-        </DetailPanel>
+          {active.some(m => m.key !== panel) && (
+            <p className="text-sm text-muted-foreground">
+              {active.map(m => m.name).join(' and ')} currently enabled. Turning
+              on another option replaces the current mode when you save. Your
+              settings are kept.
+            </p>
+          )}
+        </>
       )}
-
-      {activeCapability === 'scheduling' && (
-        <DetailPanel
-          title="Scheduling"
-          description="Meetings and 1:1 appointment booking — separate from room booking."
-          state={stateMap.scheduling}
-          badgeVariant={getStatusBadgeVariant(stateMap.scheduling)}
-          badgeLabel={stateMap.scheduling.statusLabel}
-        >
-          <AgentSchedulingSettings
-            config={schedulingConfig}
-            onChange={onSchedulingConfigChange}
-            disabled={disabled}
-            tenantId={tenantId}
-            section="all"
-          />
-        </DetailPanel>
+      {panel === 'scheduling' && (
+        <AgentSchedulingSettings
+          config={schedulingConfig}
+          onChange={c => {
+            if (c.enabled && !schedulingConfig?.enabled) switchMode(panel)
+            onSchedulingConfigChange(c)
+          }}
+          disabled={disabled}
+          tenantId={tenantId}
+        />
       )}
-
-      {activeCapability === 'booking' && (
-        <DetailPanel
-          title="Simple Booking"
-          description="Resort or property booking — works with one or many resource calendars."
-          state={stateMap.booking}
-          badgeVariant={getBookingBadgeVariant(stateMap.booking)}
-          badgeLabel={getBookingBadgeLabel(stateMap.booking)}
-          extraWarning={
-            stateMap.booking.status === 'ready'
-              ? 'Booking is configured but Enable simple booking is off — the agent has no booking tools and cannot create, update, or cancel reservations.'
-              : undefined
-          }
-        >
-          <AgentBookingResourceConfig
-            config={bookingConfig}
-            onChange={onBookingConfigChange}
-            disabled={disabled}
-            tenantId={tenantId}
-            section="all"
-            allowAnonymous={allowAnonymous}
-            onGoToSetup={onGoToSetup}
-          />
-        </DetailPanel>
+      {panel === 'booking' && (
+        <AgentBookingResourceConfig
+          config={bookingConfig}
+          onChange={c => {
+            if (c.enabled && !bookingConfig?.enabled) switchMode(panel)
+            onBookingConfigChange(c)
+          }}
+          disabled={disabled}
+          tenantId={tenantId}
+          allowAnonymous={allowAnonymous}
+          onGoToSetup={onGoToSetup}
+        />
       )}
-
-      {activeCapability === 'data' && (
-        <DetailPanel
-          title="Data Sync"
-          description="Optional — independent of booking and scheduling. Use for collecting or updating data elsewhere."
-          state={stateMap.data}
-          badgeVariant={getStatusBadgeVariant(stateMap.data)}
-          badgeLabel={stateMap.data.statusLabel}
-        >
-          <AgentDataSettings
-            config={dataConfig}
-            onChange={onDataConfigChange}
-            disabled={disabled}
-            tenantId={tenantId}
-            collectionFields={collectionFields}
-          />
-        </DetailPanel>
+      {panel === 'availability_only' && (
+        <AgentCalendarAvailabilitySettings
+          config={calendarAvailabilityConfig}
+          onChange={c => {
+            if (c.enabled && !calendarAvailabilityConfig?.enabled)
+              switchMode(panel)
+            onCalendarAvailabilityConfigChange(c)
+          }}
+          disabled={disabled}
+          tenantId={tenantId}
+        />
+      )}
+      {panel === 'data' && (
+        <AgentDataSettings
+          config={dataConfig}
+          onChange={onDataConfigChange}
+          disabled={disabled}
+          tenantId={tenantId}
+          collectionFields={collectionFields}
+        />
       )}
     </div>
   )

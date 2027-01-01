@@ -30,7 +30,7 @@ export async function Header() {
     <header className="sticky top-0 z-50 flex h-16 w-full shrink-0 items-center justify-between border-b border-[#e4e3e3] bg-[#f7f7f5]/80 px-4 backdrop-blur-sm dark:border-[#344348] dark:bg-[#111918]/80">
       <div className="flex items-center gap-3">
         {session?.user && (
-          <div className="flex items-center gap-2 rounded-none bg-[#f5f8f7] px-2 py-1.5 shadow-sm dark:bg-[#192425] dark:shadow-none">
+          <div className="flex items-center gap-2">
             <Sidebar>
               <React.Suspense
                 fallback={<div className="flex-1 overflow-auto" />}
@@ -39,11 +39,11 @@ export async function Header() {
                 <SidebarList userId={session?.user?.id} />
               </React.Suspense>
             </Sidebar>
-            <div className="h-5 w-px bg-[#e4e3e3] dark:bg-[#344348]" />
             <Link
               href="/"
-              className="px-2 font-sans text-base font-medium tracking-tight text-[#222f30] transition-colors hover:text-[#445e5f] dark:text-[#f5f8f7] dark:hover:text-[#c9cbbe]"
+              className="inline-flex items-center gap-2 rounded-lg py-1 font-sans text-lg font-semibold tracking-tight text-[#222f30] transition-colors hover:text-[#445e5f] dark:text-[#f5f8f7] dark:hover:text-[#c9cbbe]"
             >
+              <img src="/favicon-32x32.png" width={26} height={26} alt="" />
               vibesboard
             </Link>
           </div>

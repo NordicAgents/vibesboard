@@ -21,18 +21,23 @@ function sign(payload: string): Buffer {
     .digest()
 }
 
-export function signVisitorToken(visitorId: string, now = Date.now()): string {
+export function signVisitorToken(
+  visitorId: string,
+  agentId: string,
+  now = Date.now()
+): string {
   const payload = `${visitorId}.${now + TTL_MS}`
-  return `${payload}.${sign(payload).toString('base64url')}`
+  return `${payload}.${sign(agentId + ':' + payload).toString('base64url')}`
 }
 
 export function readVisitorToken(
   token: string | null | undefined,
+  agentId: string,
   now = Date.now()
 ): string | null {
   const [visitorId, expires, signature, extra] = (token ?? '').split('.')
   if (!visitorId || !expires || !signature || extra !== undefined) return null
-  const expected = sign(`${visitorId}.${expires}`)
+  const expected = sign(`${agentId}:${visitorId}.${expires}`)
   const actual = Buffer.from(signature, 'base64url')
   if (actual.length !== expected.length) return null
   if (!timingSafeEqual(actual, expected)) return null

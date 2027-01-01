@@ -45,17 +45,8 @@ describe('createToolKit', () => {
     expect(out).toBe('No URL provided.')
   })
 
-  it('builds a file_search tool with a query parameter', () => {
-    const kit = kitFor('builtin:file_search')
-    expect(kit.functions.length).toBe(1)
-    expect(kit.functions[0].name).toBe('file_search')
-    expect(kit.functions[0].parameters?.required).toEqual(['query'])
-  })
-
-  it('file_search executor prompts when query is empty', async () => {
-    const kit = kitFor('builtin:file_search')
-    const out = await kit.executors[kit.functions[0].name]({ query: '   ' }, {})
-    expect(out).toMatch(/provide a search query/)
+  it('ignores legacy file_search settings', () => {
+    expect(kitFor('builtin:file_search').functions).toEqual([])
   })
 
   it('maps each registered function to an executor of the same name', () => {
@@ -64,7 +55,7 @@ describe('createToolKit', () => {
       {},
       BUILTIN_TOOL_FACTORIES,
     )
-    expect(kit.functions.length).toBe(2)
+    expect(kit.functions.length).toBe(1)
     for (const fn of kit.functions) {
       expect(typeof kit.executors[fn.name]).toBe('function')
     }

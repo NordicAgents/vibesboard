@@ -1,4 +1,4 @@
-import { and, eq, sql, desc } from 'drizzle-orm'
+import { and, eq, sql, desc, inArray } from 'drizzle-orm'
 import { cosineDistance } from 'drizzle-orm/sql/functions'
 import { uuidv7 } from 'uuidv7'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
@@ -82,7 +82,7 @@ export async function deleteFileEmbeddings(tenantId: string, fileId: string, db:
 
 /** Cosine vector search over an agent's file chunks. Routes to the correct table. */
 export async function vectorSearchFileChunks(
-  opts: { tenantId: string; agentId: string; queryEmbedding: number[]; topK: number; provider?: EmbeddingProvider },
+  opts: { tenantId: string; agentId: string; queryEmbedding: number[]; fileKeys?: string[]; topK: number; provider?: EmbeddingProvider },
   db: Db = getMigrateDb(),
 ): Promise<RetrievedChunk[]> {
   const provider = opts.provider ?? providerFromDimension(opts.queryEmbedding.length)
@@ -93,7 +93,7 @@ export async function vectorSearchFileChunks(
       chunkIndex: table.chunkIndex, content: table.content, distance: sql<number>`${distance}`,
     }).from(table)
     .innerJoin(files, eq(files.id, table.sourceId))
-    .where(and(eq(table.tenantId, opts.tenantId), eq(table.sourceType, 'file_chunk'), eq(files.agentId, opts.agentId)))
+    .where(and(eq(table.tenantId, opts.tenantId), eq(table.sourceType, 'file_chunk'), eq(files.tenantId, opts.tenantId), eq(files.agentId, opts.agentId), opts.fileKeys ? inArray(files.fileKey,opts.fileKeys) : undefined))
     .orderBy(distance).limit(opts.topK)
   return rows.map((r) => ({ fileId: r.fileId, fileName: r.fileName, fileKey: r.fileKey, mimeType: r.mimeType, chunkIndex: r.chunkIndex, content: r.content, similarity: 1 - Number(r.distance) }))
 }
@@ -121,4 +121,33 @@ export async function keywordSearchFileChunks(
   return perTable.flat()
     .sort((a, b) => (b.similarity ?? 0) - (a.similarity ?? 0))
     .slice(0, opts.topK)
+}
+
+// A small, authoritative version check on every turn keeps other workers'
+// uploads, deletions and re-indexes visible without fetching document bodies.
+export async function knowledgeFiles(tenantId:string,agentId:string,keys:string[],db:Db=getMigrateDb()){
+  return db.select({id:files.id,fileKey:files.fileKey,status:files.status,updatedAt:files.updatedAt})
+    .from(files).where(and(eq(files.tenantId,tenantId),eq(files.agentId,agentId),inArray(files.fileKey,keys)))
+    .orderBy(files.id)
+}
+
+// Read only stored text, never the vectors. Adjacent chunks overlap by 200
+// characters, so only the first 1000 characters of non-final chunks are new.
+export async function indexedText(tenantId:string,agentId:string,ids:string[],db:Db=getMigrateDb()){
+  const result=new Map<string,string>()
+  if(!ids.length)return result
+  const tables=await Promise.all(ALL_EMBEDDING_TABLES.map(table=>db.select({
+    key:files.fileKey,content:table.content,idx:table.chunkIndex
+  }).from(table).innerJoin(files,eq(files.id,table.sourceId))
+    .where(and(eq(files.tenantId,tenantId),eq(files.agentId,agentId),inArray(files.id,ids),
+      eq(table.tenantId,tenantId),eq(table.sourceType,'file_chunk')))
+    .orderBy(table.sourceId,table.chunkIndex)))
+  for(const rows of tables){
+    for(const row of rows){
+      const offset=row.idx*1000
+      const prior=result.get(row.key)??''
+      result.set(row.key, prior + row.content.slice(Math.max(0,prior.length-offset)))
+    }
+  }
+  return result
 }

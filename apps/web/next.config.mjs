@@ -25,6 +25,10 @@ const nextConfig = {
   output: 'standalone',
   // bun workspace lives two levels up — tell Next to trace deps from there.
   outputFileTracingRoot: path.join(__dirname, '../..'),
+  // pdf-parse resolves its worker at runtime, beyond Next's static trace.
+  outputFileTracingIncludes: {
+    '/*': ['../../node_modules/pdf-parse/dist/worker/pdf.worker.mjs']
+  },
   reactStrictMode: true,
   turbopack: {
     resolveAlias: {

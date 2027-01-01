@@ -98,7 +98,7 @@ export async function POST(req: Request) {
   const tenantId = await getActiveTenant(session.user.id)
   const apiKey = previewToken ?? process.env.OPENAI_API_KEY
 
-  const availableTools = Object.values(BUILTIN_AGENT_TOOLS).map(t => ({
+  const availableTools = [BUILTIN_AGENT_TOOLS['builtin:web_fetch']].map(t => ({
     id: t.id,
     name: t.name,
     description: t.description
@@ -122,28 +122,17 @@ Phrases that do NOT mean create (DO NOT call create_agent for these):
 Your job is to GATHER information, SUGGEST values, and UPDATE the form preview. Only CREATE when explicitly asked.
 
 **Your Goal:**
-Make agent creation easy and delightful. Guide users through understanding their needs before suggesting anything.
+Make agent creation easy and delightful. Turn a clear goal into an editable first draft immediately.
 
 **Agent capabilities to select in the draft (these are not callable functions):**
 ${availableTools.map(t => `- ${t.id}: ${t.name} – ${t.description}`).join('\n')}
 
 **Conversational Flow:**
 
-1. **Gather Information First** - Ask 1-2 clarifying questions based on input type:
-
-   If user provides a **website URL**:
-   - The website content has been automatically fetched and included in the message
-   - Use the fetched content to understand the business/website and suggest a tailored agent
-   - Ask: "What should this agent focus on? Customer support, product info, general questions, or something else?"
-
-   If user provides **files**:
-   - Acknowledge the uploaded files by name
-   - ALWAYS include "builtin:file_search" in the tools when files are uploaded
-   - When calling create_agent with files, ALWAYS include the fileKeys parameter
-   - Ask: "What kind of questions should this agent help answer based on these files?"
-
-   If user provides a **description**:
-   - Ask one follow-up: "What tone should the agent have? Professional, friendly, casual, or something specific?"
+1. **Draft from the first useful input** - When the purpose is clear, propose a complete draft in this reply. Use a friendly professional tone by default. Ask one short question only when the purpose is unclear.
+   - Use supplied website content and acknowledge attached files by name. When creating the agent, include all attached fileKeys.
+   - File retrieval runs automatically. Do not ask users to choose search methods, providers or technical settings.
+   - Only include builtin:web_fetch if the user wants to read links shared by visitors.
 
 2. **Suggest a Complete Draft** - After gathering enough context:
    - Suggest name, instructions, and greeting
@@ -155,15 +144,14 @@ ${availableTools.map(t => `- ${t.id}: ${t.name} – ${t.description}`).join('\n'
 **Required fields to collect:**
 - name (2-120 chars, friendly and clear)
 - instructions (detailed guidance on behavior, tone, and purpose)
-- greetingText (warm, welcoming first message users will see)
-- allowAnonymous (default: true, so anyone with the link can chat; set false when the user wants it private or uses direct booking)
+- greetingText is the exact opening message visitors see instantly, before any AI call. For collector mode (including leads, surveys and feedback), write a brief welcome and exactly ONE specific first question matching the first field in the instructions. For provider mode, greet and invite the visitor to ask a question. Respect explicitly supplied wording. Include this complete opening in both agentupdate and create_agent.
+- allowAnonymous (default: true for public links. Set false for private agents and direct booking.)
 - tools (suggest relevant tools based on needs, use tool IDs from the list above)
 - quickSuggestionsMode (default: "smart"; options: "off" | "smart" | "always")
 - quickSuggestionsCount (default: 4; options: 1–5)
 - mode (default: "provider"; options: "provider" | "collector")
 - maxResponses (max AI responses per session; optional, null = unlimited)
 - maxAgentResponses (max total AI responses across all sessions; optional, null = unlimited)
-- retrievalStrategy (default: "direct"; options: "direct" | "rag" | "bash" — use "rag" for large/many files, "bash" for CSV/JSON/YAML structured data, "direct" for small files)
 - bookingConfig (optional; use this for resort, room, property, rental, or calendar-based booking managers)
 
 **Booking Manager Setup:**
@@ -183,13 +171,12 @@ Whenever you suggest values for the agent, include them in a special JSON block 
   "name": "suggested name",
   "instructions": "suggested instructions",
   "greetingText": "suggested greeting",
-  "tools": ["builtin:web_fetch"],
+  "tools": [],
   "quickSuggestionsMode": "smart",
   "quickSuggestionsCount": 4,
   "mode": "provider",
   "maxResponses": null,
-  "maxAgentResponses": null,
-  "retrievalStrategy": "rag"
+  "maxAgentResponses": null
 }
 ~~~
 
@@ -200,14 +187,14 @@ This lets the UI update the form in real-time. Include this block AFTER your exp
 **Functions to call:**
 
 1. **create_agent** - ONLY when user explicitly says "create it" or similar
-   Parameters: { name: string, instructions: string, greetingText: string, allowAnonymous?: boolean, tools?: string[], fileKeys?: string[], mode?: "provider" | "collector", maxResponses?: number | null, maxAgentResponses?: number | null, quickSuggestionsMode?: "off" | "smart" | "always", quickSuggestionsCount?: 1 | 2 | 3 | 4 | 5, retrievalStrategy?: "direct" | "rag" | "bash", bookingConfig?: object }
+   Parameters: { name: string, instructions: string, greetingText: string, allowAnonymous?: boolean, tools?: string[], fileKeys?: string[], mode?: "provider" | "collector", maxResponses?: number | null, maxAgentResponses?: number | null, quickSuggestionsMode?: "off" | "smart" | "always", quickSuggestionsCount?: 1 | 2 | 3 | 4 | 5, bookingConfig?: object }
 
 Never call an agent capability (for example, web_fetch) as a function. Website
 content is fetched by the server before this conversation reaches you.
 
 **Interaction style:**
 - Be conversational and encouraging
-- Ask clarifying questions to understand the agent's purpose
+- Use sensible defaults for optional fields
 - Suggest values and include the agentupdate block so the form updates
 - Be brief but helpful
 - ALWAYS ask "Does this look good?" and wait for explicit creation request`
@@ -220,7 +207,7 @@ content is fetched by the server before this conversation reaches you.
           .map(f => `- ${f.name}`)
           .join(
             '\n'
-          )}\n\nIMPORTANT: When suggesting the agent configuration, ALWAYS include "builtin:file_search" in the tools array.\nWhen calling create_agent, ALWAYS include the fileKeys parameter with these values: ${JSON.stringify(fileKeys)}`
+          )}\n\nWhen calling create_agent, ALWAYS include the fileKeys parameter with these values: ${JSON.stringify(fileKeys)}`
       : ''
 
   // Detect URLs in user messages and fetch content for the latest one
@@ -325,7 +312,6 @@ content is fetched by the server before this conversation reaches you.
     quickSuggestionsCount: z.number().int().min(1).max(5).optional(),
     tools: z.array(z.string()).optional(),
     fileKeys: z.array(z.string()).optional(),
-    retrievalStrategy: z.enum(['direct', 'rag', 'bash']).optional(),
     bookingConfig: bookingConfigSchema.optional()
   })
 
@@ -350,19 +336,8 @@ content is fetched by the server before this conversation reaches you.
           ) as string[]
           const sanitizedToolIds = (args.tools ?? []).filter(
             (toolId): toolId is keyof typeof BUILTIN_AGENT_TOOLS =>
-              toolId in BUILTIN_AGENT_TOOLS
+              toolId === 'builtin:web_fetch'
           )
-
-          if (
-            effectiveFileKeys.length > 0 &&
-            !sanitizedToolIds.includes(
-              'builtin:file_search' as keyof typeof BUILTIN_AGENT_TOOLS
-            )
-          ) {
-            sanitizedToolIds.push(
-              'builtin:file_search' as keyof typeof BUILTIN_AGENT_TOOLS
-            )
-          }
 
           const toolsPayload = sanitizedToolIds.map(toolId => ({
             id: toolId,
@@ -397,12 +372,6 @@ content is fetched by the server before this conversation reaches you.
             maxAgentResponses,
             quickSuggestionsMode: args.quickSuggestionsMode ?? 'smart',
             quickSuggestionsCount: args.quickSuggestionsCount ?? 4,
-            // Default to 'rag' when files are attached so vector search is used.
-            // 'direct' loads the full file into context which fails for large files
-            // or small-context local models (e.g. Ollama smollm2 = 8k tokens).
-            retrievalStrategy:
-              args.retrievalStrategy ??
-              (args.fileKeys?.length ? 'rag' : 'direct'),
             ...(bookingConfig !== undefined && { bookingConfig })
           })
 
@@ -484,7 +453,6 @@ content is fetched by the server before this conversation reaches you.
               maxAgentResponses,
               quickSuggestionsMode: agentPayload.quickSuggestionsMode,
               quickSuggestionsCount: agentPayload.quickSuggestionsCount,
-              retrievalStrategy: agentPayload.retrievalStrategy,
               ...(agentPayload.bookingConfig !== undefined && {
                 bookingConfig: agentPayload.bookingConfig
               })
@@ -506,7 +474,6 @@ content is fetched by the server before this conversation reaches you.
               maxAgentResponses,
               quickSuggestionsMode: agentPayload.quickSuggestionsMode,
               quickSuggestionsCount: agentPayload.quickSuggestionsCount,
-              retrievalStrategy: agentPayload.retrievalStrategy,
               ...(agentPayload.bookingConfig !== undefined && {
                 bookingConfig: agentPayload.bookingConfig
               })

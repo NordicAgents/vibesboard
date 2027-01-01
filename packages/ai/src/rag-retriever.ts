@@ -11,6 +11,7 @@ import {
 import { resolveEmbedder } from './tenant-llm-config.ts'
 
 export interface RetrievalConfig {
+  fileKeys?: string[]
   topK?: number
   /**
    * Cosine-similarity floor for vector results, 0..1. Chunks scoring below it
@@ -65,7 +66,7 @@ export async function retrieveContext(
   } = config
 
   // 1. Try vector search first
-  const rawVectorResults = await vectorSearch(tenantId, agentId, query, topK)
+  const rawVectorResults = await vectorSearch(tenantId, agentId, query, topK, config.fileKeys)
 
   // Apply the relevance floor before deciding whether vector search "found"
   // anything, so a set of matches that are all below it falls through to the
@@ -106,7 +107,8 @@ async function vectorSearch(
   tenantId: string,
   agentId: string,
   query: string,
-  topK: number
+  topK: number,
+  fileKeys?: string[]
 ): Promise<RetrievedChunk[]> {
   try {
     const embedding = await generateQueryEmbedding(query, tenantId)
@@ -115,7 +117,7 @@ async function vectorSearch(
       return []
     }
 
-    return vectorSearchFileChunks({ tenantId, agentId, queryEmbedding: embedding, topK, provider: providerFromDimension(embedding.length) })
+    return vectorSearchFileChunks({ tenantId, agentId, queryEmbedding: embedding, topK, ...(fileKeys && {fileKeys}), provider: providerFromDimension(embedding.length) })
   } catch (error) {
     console.error('[RAG] Vector search exception:', error)
     return []

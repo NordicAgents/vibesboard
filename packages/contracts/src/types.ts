@@ -140,6 +140,7 @@ export interface VibeAgent {
     enabled: boolean
     calendarConnectionId: string | null
     calendarId?: string | null
+    timezone?: string
     resourceName?: string
   }
   bookingConfig?: {
@@ -177,6 +178,7 @@ export interface VibeAgent {
  * and `notificationConfig.webhook.secret` in particular is a live HMAC key.
  */
 export interface PublicAgent {
+  appointments?: { timezone: string; minutes: number; days: number[] }
   id: string
   name: string
   mode: AgentMode
@@ -189,8 +191,12 @@ export interface PublicAgent {
 }
 
 /** Allow-list pick — new columns on VibeAgent stay private by default. */
-export function toPublicAgent(agent: PublicAgent): PublicAgent {
+export function toPublicAgent(agent: PublicAgent & Pick<VibeAgent, 'schedulingConfig'>): PublicAgent {
+  const config = agent.schedulingConfig
   return {
+    ...(config?.enabled && config.calendarConnectionId && {
+      appointments: { timezone: config.timezone, minutes: config.defaultDurationMinutes, days: config.availableDays }
+    }),
     id: agent.id,
     name: agent.name,
     mode: agent.mode,
@@ -203,7 +209,15 @@ export function toPublicAgent(agent: PublicAgent): PublicAgent {
   }
 }
 
+export interface CollectorResponse {
+  answers: Record<string, string>
+  completedAt?: string
+  history: Array<{field:string;before:string;after:string;at:string}>
+}
+
 export interface VibeAgentConversation {
+  askSourceId?: string | null
+  collectorResponse?: CollectorResponse | null
   id: string
   agentId: string
   userId?: string | null

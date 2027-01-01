@@ -40,29 +40,14 @@ export const getDisplayTools = (tools: VibeAgentTool[]) => {
   const toggles = deriveToolToggles(tools)
 
   if (toggles.useWeb) {
-    display.push({ id: 'use-web', name: 'Use Web' })
+    display.push({ id: 'use-web', name: 'Web Search' })
   }
 
-  if (toggles.fileSearch) {
-    const builtin =
-      BUILTIN_AGENT_TOOLS[FILE_TOOL_TYPE as keyof typeof BUILTIN_AGENT_TOOLS]
-
-    display.push({
-      id: FILE_TOOL_TYPE,
-      name: builtin?.name ?? 'File Search'
-    })
-  }
-
-  const groupedTypes = new Set<AgentToolType>([
-    ...WEB_TOOL_TYPES,
-    FILE_TOOL_TYPE
-  ])
-
-  tools.forEach(tool => {
-    if (!groupedTypes.has(tool.type)) {
+  for (const tool of tools) {
+    if (tool.type.startsWith('action:')) {
       display.push({ id: tool.id, name: tool.name })
     }
-  })
+  }
 
   return display
 }

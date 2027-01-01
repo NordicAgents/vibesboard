@@ -119,6 +119,9 @@ export const calendarAvailabilityConfigSchema = z
     enabled: z.boolean().default(false),
     calendarConnectionId: z.string().nullable().default(null),
     calendarId: z.string().nullable().optional(),
+    timezone: z.string().max(100).refine(value=>{
+      try {new Intl.DateTimeFormat('en',{timeZone:value});return true} catch{return false}
+    }).optional(),
     resourceName: z.string().max(100).optional()
   })
   .superRefine((config, ctx) => {

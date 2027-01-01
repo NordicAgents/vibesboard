@@ -298,11 +298,11 @@ export function AgentDataSettings({
                     {conn.status === 'active' && (
                       <input
                         type="radio"
+                        aria-label={conn.name}
                         name="data-connection"
                         checked={current.dataConnectionId === conn.id}
                         onChange={() => update({ dataConnectionId: conn.id })}
                         disabled={disabled}
-                        className="accent-primary"
                       />
                     )}
                     {/* Delete */}

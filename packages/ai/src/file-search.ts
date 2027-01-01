@@ -1,3 +1,4 @@
+import { embedBatches } from './embed-batches.ts'
 import { Buffer } from 'node:buffer'
 import { generateText } from 'ai'
 
@@ -500,7 +501,7 @@ export const ingestFileForAgent = async (args: {
 
   let embeddings: number[][]
   try {
-    embeddings = await embed(chunks)
+    embeddings = await embedBatches(chunks, embed)
   } catch (err: any) {
     // Surface a human-readable reason so the UI can show actionable guidance
     const msg: string = err?.message ?? String(err)
@@ -537,7 +538,7 @@ export const ingestFileForAgent = async (args: {
     chunks: chunks.map((content, index) => ({
       chunkIndex: index,
       content,
-      embedding: embeddings[index] ?? []
+      embedding: embeddings[index]
     }))
   })
 
@@ -548,6 +549,7 @@ export const ingestFileForAgent = async (args: {
         .update(filesTable)
         .set({
           status: 'indexed',
+          processingError: null,
           embeddingProvider: providerKind,
           processingCompletedAt: new Date(),
           updatedAt: new Date()
@@ -590,6 +592,7 @@ export const searchAgentFileChunks = async (args: {
   agentId: string
   query: string
   limit?: number
+  fileKeys?: string[]
 }) => {
   const { tenantId, agentId, query, limit = 8 } = args
 
@@ -597,13 +600,15 @@ export const searchAgentFileChunks = async (args: {
     const { retrieveContext } = await import('@vibesboard/ai/rag-retriever')
     const ragContext = await retrieveContext(tenantId, agentId, query, {
       topK: limit,
-      enableFallback: true
+      fileKeys: args.fileKeys,
+      enableFallback: !args.fileKeys
     })
 
     const matches = ragContext.chunks.map(chunk => ({
       fileName: chunk.fileName,
       fileKey: chunk.fileKey,
       snippet: chunk.content,
+      chunkIndex: chunk.chunkIndex,
       score: chunk.similarity
     }))
 

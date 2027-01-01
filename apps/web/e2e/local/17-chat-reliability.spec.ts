@@ -173,6 +173,7 @@ test('on a phone the widget button does not cover the chat', async ({
   await page.route('**/widget-host', route =>
     route.fulfill({
       contentType: 'text/html',
+      headers: { 'Referrer-Policy': 'no-referrer' },
       body: `<body><script src="${BASE_URL}/widget/embed.js" data-agent-id="${agentId}"></script></body>`
     })
   )
@@ -185,6 +186,10 @@ test('on a phone the widget button does not cover the chat', async ({
   await chat.getByRole('button', { name: 'Send message' }).click()
   await expect(chat.getByText(REPLY).first()).toBeVisible()
   await chat.getByRole('button', { name: 'Close chat' }).click()
+  const confirmation = chat.getByRole('alertdialog')
+  await expect(confirmation).toBeVisible()
+  await expect(bubble).toBeHidden()
+  await confirmation.getByRole('button', { name: 'End chat' }).click()
   await expect(bubble).toBeVisible()
   await page.context().close()
 })

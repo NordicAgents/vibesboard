@@ -5,7 +5,6 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { type AgentMode } from '@vibesboard/contracts'
 import { MAX_CHAT_MESSAGE_LENGTH } from '@vibesboard/agents/chat-history'
 import { PromptForm } from '@/components/prompt-form'
-import { ChatCompletionBanner } from '@/components/chat-completion'
 import { QuickSuggestions } from '@/components/quick-suggestions'
 
 type AnyFn = (...args: any[]) => any
@@ -20,29 +19,24 @@ export interface ChatPanelProps {
   input: string
 
   setInput: (v: any) => void
-  isChatComplete?: boolean
+  sessionLimitReached?: boolean
   isAgentDisabled?: boolean
-  agentMode?: AgentMode
-  agentName?: string
-  onChatComplete?: () => void
-  onClose?: () => void
-  onCorrect?: () => void
-  onEndConversation?: () => void
   quickSuggestions?: string[]
 }
 
+// A model finishing a task is not a request from the visitor to close.
 export function shouldShowChatCompletion({
-  isChatComplete,
   isAgentDisabled,
-  isLoading,
-  agentMode
+  sessionLimitReached,
+  isLoading
 }: Pick<
   ChatPanelProps,
-  'isChatComplete' | 'isAgentDisabled' | 'isLoading' | 'agentMode'
->) {
-  if (isLoading) return false
-  if (isAgentDisabled) return true
-  return agentMode === 'collector' && Boolean(isChatComplete)
+  'sessionLimitReached' | 'isAgentDisabled' | 'isLoading'
+> & {
+  agentMode?: AgentMode
+  isChatComplete?: boolean
+}) {
+  return !isLoading && Boolean(isAgentDisabled || sessionLimitReached)
 }
 
 export function ChatPanel({
@@ -53,22 +47,16 @@ export function ChatPanel({
   input,
   setInput,
   messages,
-  isChatComplete,
+  sessionLimitReached,
   isAgentDisabled,
-  agentMode = 'provider',
-  agentName,
-  onChatComplete,
-  onClose,
-  onCorrect,
-  onEndConversation,
   quickSuggestions = []
 }: ChatPanelProps) {
   const canRegenerate = React.useMemo(() => {
-    if (isLoading || isChatComplete) return false
+    if (isLoading) return false
     const hasUser = messages?.some(m => m.role === 'user')
     const hasAssistant = messages?.some(m => m.role === 'assistant')
     return Boolean(hasUser && hasAssistant)
-  }, [isLoading, isChatComplete, messages])
+  }, [isLoading, messages])
 
   return (
     /* Full-width background, content centered in same column as messages */
@@ -80,13 +68,12 @@ export function ChatPanel({
       />
 
       {/* Centered content column — matches message column width */}
-      <div className="mx-auto w-full max-w-full px-3 pb-5 pt-2 sm:max-w-[760px] sm:px-6">
+      <div className="mx-auto w-full max-w-full px-3 pt-2 pb-5 sm:max-w-[760px] sm:px-6">
         <AnimatePresence mode="wait">
           {shouldShowChatCompletion({
-            isChatComplete,
+            sessionLimitReached,
             isAgentDisabled,
-            isLoading,
-            agentMode
+            isLoading
           }) ? (
             <motion.div
               key="complete"
@@ -95,12 +82,14 @@ export function ChatPanel({
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
             >
-              <ChatCompletionBanner
-                mode={agentMode}
-                isAgentDisabled={isAgentDisabled}
-                onComplete={onChatComplete ?? (() => {})}
-                onCorrect={onCorrect}
-              />
+              <p
+                role="status"
+                className="rounded-xl bg-muted px-4 py-3 text-center text-sm text-muted-foreground"
+              >
+                {isAgentDisabled
+                  ? 'This agent has reached its reply limit.'
+                  : 'This chat has reached its reply limit.'}
+              </p>
             </motion.div>
           ) : (
             <motion.div
@@ -122,7 +111,7 @@ export function ChatPanel({
                   >
                     <QuickSuggestions
                       suggestions={quickSuggestions}
-                      disabled={isLoading || Boolean(isChatComplete)}
+                      disabled={isLoading}
                       onSelect={async value => {
                         const trimmed = value.trim()
                         if (!trimmed) return
@@ -150,27 +139,9 @@ export function ChatPanel({
                 isLoading={isLoading}
                 maxLength={MAX_CHAT_MESSAGE_LENGTH}
                 onStop={() => stop()}
-                onClose={onClose}
                 canRegenerate={canRegenerate}
                 onRegenerate={() => reload()}
               />
-
-              {/* Escape hatch — always accessible so the user is never stuck */}
-              {onEndConversation &&
-                agentMode === 'collector' &&
-                !isLoading &&
-                messages &&
-                messages.length > 1 && (
-                  <div className="flex justify-center pt-1">
-                    <button
-                      type="button"
-                      onClick={onEndConversation}
-                      className="text-xs text-muted-foreground/60 underline-offset-2 transition-colors hover:text-muted-foreground hover:underline"
-                    >
-                      End conversation
-                    </button>
-                  </div>
-                )}
             </motion.div>
           )}
         </AnimatePresence>

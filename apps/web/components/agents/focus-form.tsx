@@ -29,6 +29,7 @@ interface FocusFormProps {
   agent: VibeAgent
   share: AgentSharePayload
   form: UseAgentFormReturn
+  onKnowledge: () => void
   onSwitchToAdvanced: () => void
 }
 
@@ -36,6 +37,7 @@ export function FocusForm({
   agent,
   share,
   form,
+  onKnowledge,
   onSwitchToAdvanced
 }: FocusFormProps) {
   const { fields, setters, hasChanges, saving, handleSaveAll } = form
@@ -181,6 +183,19 @@ export function FocusForm({
           />
         </div>
 
+        <button
+          type="button"
+          onClick={onKnowledge}
+          className="flex w-full items-center justify-between gap-3 rounded-xl border bg-card p-4 text-left hover:bg-accent"
+        >
+          <span>
+            <span className="block text-sm font-medium">Knowledge</span>
+            <span className="text-xs text-muted-foreground">
+              Add files and web pages for answers
+            </span>
+          </span>
+          <span aria-hidden="true">→</span>
+        </button>
         {/* Share Link */}
         {share.url && (
           <Card>
@@ -229,7 +244,7 @@ export function FocusForm({
         </div>
 
         {/* Save Button */}
-        <div className="sticky bottom-0 border-t border-[#e4e3e3] bg-[#f7f7f5]/95 pb-4 pt-3 backdrop-blur dark:border-[#344348] dark:bg-[#222f30]/95">
+        <div className="sticky bottom-0 border-t border-[#e4e3e3] bg-[#f7f7f5]/95 pt-3 pb-4 backdrop-blur dark:border-[#344348] dark:bg-[#222f30]/95">
           <Button
             onClick={handleSaveAll}
             disabled={saving || !hasChanges}

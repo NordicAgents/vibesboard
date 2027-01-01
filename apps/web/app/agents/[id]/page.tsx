@@ -6,6 +6,8 @@ import { type VibeAgentConversation } from '@vibesboard/contracts'
 import { getAgentById } from '@vibesboard/agents/server'
 import {
   listAgentConversations,
+  visitorStats,
+  getConversation,
   listHandoffConversationsForAgent
 } from '@vibesboard/agents/conversations'
 import { getQrDataUrl } from '@/lib/qr'
@@ -54,8 +56,28 @@ export default async function AgentPageAsChat({
   let conversations: VibeAgentConversation[] = []
   let handoffConversations: VibeAgentConversation[] = []
 
+  let stats = { total: 0, visitors: 0, answered: 0 }
+  let visitorConversations: VibeAgentConversation[] = []
   if (tenantId) {
-    conversations = await listAgentConversations(tenantId, agent.id)
+    conversations = await listAgentConversations(tenantId, agent.id, {
+      userId: session.user.id
+    })
+  }
+  if (tenantId && canEdit) {
+    stats = await visitorStats(tenantId, agent.id)
+    visitorConversations = await listAgentConversations(tenantId, agent.id, {
+      visitors: true,
+      limit: 6,
+      includeCollectorResponse: true
+    })
+    if (
+      typeof query.session === 'string' &&
+      /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(query.session) &&
+      !visitorConversations.some(s => s.id === query.session)
+    ) {
+      const linked = await getConversation(tenantId, agent.id, query.session)
+      if (linked?.externalId) visitorConversations.push(linked)
+    }
     // Conversations handed off to this agent (derived from handoffChain).
     handoffConversations = await listHandoffConversationsForAgent(
       tenantId,
@@ -66,9 +88,6 @@ export default async function AgentPageAsChat({
   const ownerConversations = conversations.filter(
     conversation => conversation.userId === session.user.id
   )
-  const visitorConversations = canEdit
-    ? conversations.filter(conversation => conversation.externalId)
-    : []
   const lastSync = agent.lastEmbeddingsSyncAt
     ? new Date(agent.lastEmbeddingsSyncAt)
     : null
@@ -90,10 +109,13 @@ export default async function AgentPageAsChat({
       ownerId={session.user.id}
       ownerSessions={ownerConversations}
       visitorSessions={visitorConversations}
+      stats={stats}
       handoffConversations={handoffConversations}
       hasUnsyncedConversations={hasUnsyncedConversations}
       share={{ url: shareUrl, qrDataUrl }}
-      activeTab={canEdit ? activeTab : null}
+      activeTab={
+        canEdit ? (activeTab ?? (query.session ? 'ask' : 'overview')) : null
+      }
       canEdit={canEdit}
     />
   )

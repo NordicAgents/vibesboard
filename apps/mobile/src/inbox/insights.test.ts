@@ -42,3 +42,14 @@ test('turns valid chart data into accessible values and ignores malformed charts
   ])
   assert.deepEqual(sections('```chart\nNo JSON\n```'), [])
 })
+
+test('new Ask AI questions use the agent’s visitor chats without a visitor selection', async () => {
+  const api: Api = async <T>(url: string, options?: RequestInit) => {
+    assert.equal(url, '/api/agents/agent/conversations/ask')
+    assert.deepEqual(JSON.parse(String(options?.body)), { question: 'Summarize chats' })
+    return new Response('Most questions were about pricing.', {
+      headers: { 'x-session-id': 'new-session' }
+    }) as T
+  }
+  assert.equal((await ask(api, 'agent', 'Summarize chats')).sessionId, 'new-session')
+})

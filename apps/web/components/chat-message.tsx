@@ -21,7 +21,7 @@ export interface ChatMessageProps {
   agentAvatarInitial?: string
   agentLogoUrl?: string | null
   isLastMessage?: boolean
-  variant?: 'default' | 'transcript'
+  variant?: 'default' | 'transcript' | 'ask'
   assistantLabel?: string
   userLabel?: string
   showMessageActions?: boolean
@@ -179,7 +179,7 @@ export function ChatMessage({
         <div className="flex justify-end" {...props}>
           <div className="max-w-[min(34rem,88%)]">
             {userLabel && (
-              <div className="mb-1 px-1 text-right text-[11px] font-medium uppercase tracking-[0.16em] text-[#6f7f80] dark:text-[#94a5a6]">
+              <div className="mb-1 px-1 text-right text-[11px] font-medium tracking-[0.16em] text-[#6f7f80] uppercase dark:text-[#94a5a6]">
                 {userLabel}
               </div>
             )}
@@ -191,9 +191,17 @@ export function ChatMessage({
       )
     }
 
+    if (variant === 'ask')
+      return (
+        <div className="flex justify-end">
+          <div className="max-w-[85%] rounded-3xl bg-[#e6ede8] px-5 py-3 text-base leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground dark:bg-[#344748]">
+            {message.content}
+          </div>
+        </div>
+      )
     return (
       <div className="flex justify-end" {...props}>
-        <div className="max-w-[88%] rounded-[18px] bg-[#f5f8f7] px-4 py-2.5 text-[15px] leading-[1.65] text-[#222f30] dark:bg-[#222f30] dark:text-[#f5f8f7] sm:max-w-[72%]">
+        <div className="max-w-[88%] rounded-[18px] bg-[#f5f8f7] px-4 py-2.5 text-[15px] leading-[1.65] text-[#222f30] sm:max-w-[72%] dark:bg-[#222f30] dark:text-[#f5f8f7]">
           <ChatMarkdown>{message.content}</ChatMarkdown>
         </div>
       </div>
@@ -202,25 +210,30 @@ export function ChatMessage({
 
   return (
     <div className="group flex items-start gap-3" {...props}>
-      {/* AI avatar */}
-      <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#e4e3e3] bg-[#f5f8f7] shadow-[0_1px_3px_rgba(0,0,0,0.06)] dark:border-[#344348] dark:bg-[#192425]">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={agentLogoUrl || '/logo_1.png'}
-          alt="agent"
-          className="size-5 object-contain"
-          onError={e => {
-            e.currentTarget.src = '/logo_1.png'
-          }}
-        />
-      </div>
-
-      {/* AI content — no bubble */}
-      <div className="min-w-0 flex-1">
+      {variant !== 'ask' && (
+        <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#e4e3e3] bg-[#f5f8f7] shadow-[0_1px_3px_rgba(0,0,0,0.06)] dark:border-[#344348] dark:bg-[#192425]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={agentLogoUrl || '/logo_1.png'}
+            alt="agent"
+            className="size-5 object-contain"
+            onError={e => {
+              e.currentTarget.src = '/logo_1.png'
+            }}
+          />
+        </div>
+      )}
+      <div
+        className={cn(
+          'min-w-0 flex-1',
+          variant === 'ask' &&
+            '[&_.prose]:text-base [&_.prose]:leading-7 [&_.prose]:text-foreground [&_table]:block [&_table]:overflow-auto'
+        )}
+      >
         {isTranscript ? (
           <>
             {assistantLabel && (
-              <div className="mb-1 px-1 text-[11px] font-medium uppercase tracking-[0.16em] text-[#6f7f80] dark:text-[#94a5a6]">
+              <div className="mb-1 px-1 text-[11px] font-medium tracking-[0.16em] text-[#6f7f80] uppercase dark:text-[#94a5a6]">
                 {assistantLabel}
               </div>
             )}

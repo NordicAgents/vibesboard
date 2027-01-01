@@ -10,6 +10,12 @@ import { describe, it, expect } from 'vitest'
 
 function hasRealApiKey(): boolean {
   const key = process.env.OPENAI_API_KEY
+  if (
+    process.env.TEST_LIVE_PROVIDER &&
+    process.env.OPENAI_BASE_URL &&
+    process.env.OPENAI_MODEL
+  )
+    return !!key
   return !!key && key.startsWith('sk-') && key.length >= 40
 }
 
@@ -49,11 +55,10 @@ describe.skipIf(!hasRealApiKey())('adapter-openai live API', () => {
       unknown
     >
     const fn = (mod.chatCompletion ?? mod.streamChatCompletion) as
-      | ((args: unknown) => Promise<unknown>)
-      | undefined
-    if (!fn) return
+      ((args: unknown) => Promise<unknown>) | undefined
+    if (!fn) throw new Error('Missing chat completion helper')
     const result: any = await fn({
-      model: 'gpt-4o-mini',
+      model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
       messages: [{ role: 'user', content: 'Say OK' }],
       temperature: 0,
       max_tokens: 10

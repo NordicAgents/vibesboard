@@ -116,7 +116,22 @@ export function useCompatChat(options: CompatChatOptions = {}) {
       },
       // Intercept response for the onResponse callback (header reading).
       fetch: async (url: RequestInfo | URL, init?: RequestInit) => {
-        const response = await globalThis.fetch(url, init)
+        // Concurrent first chats in new tabs can each set a different HttpOnly
+        // visitor cookie. Release the lock at headers, before streaming the reply.
+        const send = () => globalThis.fetch(url, init)
+        const firstPublicTurn =
+          api.startsWith('/api/public/agents/') &&
+          !bodyRef.current?.conversationId
+        const response =
+          firstPublicTurn && navigator.locks
+            ? await navigator.locks.request(
+                'vibesboard-visitor-session',
+                {
+                  signal: init?.signal ?? undefined
+                },
+                send
+              )
+            : await send()
         if (onResponseRef.current) {
           onResponseRef.current(response.clone())
         }

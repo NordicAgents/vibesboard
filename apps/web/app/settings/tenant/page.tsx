@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Card,
@@ -96,6 +96,7 @@ function applyBrandCssVars(primary: string, secondary: string) {
 
 export default function TenantSettingsPage() {
   const router = useRouter()
+  const search = useSearchParams()
   const [tenant, setTenant] = useState<TenantConfig | null>(null)
   const [features, setFeatures] = useState<TenantFeatureStatus[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -344,7 +345,12 @@ export default function TenantSettingsPage() {
         description="Manage your workspace's branding and features"
       />
 
-      <Tabs defaultValue="branding" className="space-y-6">
+      <Tabs
+        defaultValue={
+          search.get('tab') === 'features' ? 'features' : 'branding'
+        }
+        className="space-y-6"
+      >
         <TabsList>
           <TabsTrigger value="branding">Branding</TabsTrigger>
           {showGoogleReview && (

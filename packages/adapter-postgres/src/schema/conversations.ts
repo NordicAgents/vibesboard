@@ -40,6 +40,8 @@ export const conversations = pgTable(
     userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
     externalId: text('external_id'),
     summary: text('summary'),
+    collectorResponse: jsonb('collector_response'),
+    askSourceId: uuid('ask_source_id'),
     closedAt: timestamp('closed_at', { withTimezone: true }),
     summaryGeneratedAt: timestamp('summary_generated_at', { withTimezone: true }),
     summaryResponseCount: integer('summary_response_count'),

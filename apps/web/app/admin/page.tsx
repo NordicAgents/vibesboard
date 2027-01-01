@@ -50,7 +50,7 @@ const adminCards = [
     href: '/admin/files',
     icon: FileText,
     title: 'File Processing',
-    description: 'Monitor RAG file processing status',
+    description: 'Monitor file processing status',
     detail: 'View and manually trigger file indexing'
   }
 ]
@@ -68,7 +68,7 @@ export default async function AdminPage() {
     <div className="space-y-8">
       <div className="animate-fade-slide-in">
         <p className="label-caps mb-1">System</p>
-        <h1 className="font-sans text-2xl font-normal text-[#222f30] dark:text-[#f5f8f7] sm:text-3xl">
+        <h1 className="font-sans text-2xl font-normal text-[#222f30] sm:text-3xl dark:text-[#f5f8f7]">
           Admin Dashboard
         </h1>
         <p className="mt-1.5 text-sm text-[#445e5f] dark:text-[#6f7f80]">

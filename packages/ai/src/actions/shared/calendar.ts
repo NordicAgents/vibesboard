@@ -79,7 +79,11 @@ export async function checkFreeBusy(
     throw new Error(`Calendar freeBusy API error ${res.status}: ${body}`)
   }
   const data = await res.json()
-  const raw: Array<{ start: string; end: string }> = data?.calendars?.[calendarId]?.busy ?? []
+  const calendar = data?.calendars?.[calendarId]
+  if (!Array.isArray(calendar?.busy) || calendar.errors?.length) {
+    throw new Error('Could not verify calendar availability')
+  }
+  const raw: Array<{ start: string; end: string }> = calendar.busy
   return raw
     .map(s => ({ start: new Date(s.start).getTime(), end: new Date(s.end).getTime() }))
     .sort((a, b) => a.start - b.start)
@@ -111,4 +115,43 @@ export function formatDateRange(startMs: number, durationMs: number, timezone: s
       timeStyle: 'short'
     })
   return `${fmt(startMs)} → ${fmt(startMs + durationMs)}`
+}
+
+/** Resolve local clock input in the calendar's zone. Reject skipped DST times. */
+export function parseCalendarTime(value: string, timeZone: string): Date {
+  const wall = parseWallClock(value)
+  if (/(Z|[+-]\d{2}:\d{2})$/.test(value) || timeZone === 'UTC') return wall
+  const fmt = new Intl.DateTimeFormat('en-GB', {
+    timeZone, hourCycle:'h23', year:'numeric', month:'2-digit', day:'2-digit',
+    hour:'2-digit', minute:'2-digit', second:'2-digit'
+  })
+  let guess = wall.getTime()
+  if (!Number.isFinite(guess)) return wall
+  for (let i=0;i<4;i++) {
+    const p = Object.fromEntries(fmt.formatToParts(guess).map(x=>[x.type,Number(x.value)]))
+    const local = Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second,wall.getUTCMilliseconds())
+    const delta = wall.getTime()-local
+    if (!delta) return new Date(guess)
+    guess += delta
+  }
+  return new Date(NaN)
+}
+
+// Older availability configurations have no timezone. Resolve only the
+// selected calendar, including Google's "primary" alias, on first use.
+export async function resolveCalendarZone(
+  accessToken: string,
+  calendarId: string,
+  configured?: string
+): Promise<string> {
+  if (configured) return configured
+  const response = await fetchWithRetry(
+    `${GOOGLE_CALENDAR_API}/users/me/calendarList/${encodeURIComponent(calendarId || 'primary')}`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  )
+  if (!response.ok) throw new Error('Calendar metadata unavailable')
+  const { timeZone } = await response.json()
+  if (typeof timeZone !== 'string' || !timeZone) throw new Error('Calendar timezone unavailable')
+  new Intl.DateTimeFormat('en', { timeZone })
+  return timeZone
 }

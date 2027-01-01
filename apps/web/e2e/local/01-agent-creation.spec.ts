@@ -29,7 +29,7 @@ import { BASE_URL, OUTSIDER_STATE, STORAGE_STATE } from '../constants.ts'
 const STUB_REPLY = 'This is a deterministic E2E stubbed reply from the mock model.'
 
 // components/agents/agent-creator-chat.tsx → STARTER_PROMPTS[0]
-const STARTER_PROMPT = 'Customer support agent for my business'
+const STARTER_PROMPT = 'Customer support'
 
 // The fixture agent that keeps /agents non-empty for the whole file.
 const LIST_AGENT_NAME = `E2E List Fixture ${Date.now()}`
@@ -110,7 +110,7 @@ test.describe('Agent Creation — list page', () => {
     // The sidebar links to the same href, so filter on the instructions — only
     // the grid card (app/agents/page.tsx CardDescription) renders those.
     const card = page
-      .locator(`a[href="/agents/${listAgentId}?edit=1"]`)
+      .locator(`a[href="/agents/${listAgentId}?tab=overview"]`)
       .filter({ hasText: LIST_AGENT_INSTRUCTIONS })
     await expect(card).toHaveCount(1)
     await expect(card).toContainText(LIST_AGENT_NAME)
@@ -135,7 +135,7 @@ test.describe('Agent Creation — list page', () => {
     // loading skeleton → empty-state transition.
     await expect(
       page
-        .locator(`a[href="/agents/${listAgentId}?edit=1"]`)
+        .locator(`a[href="/agents/${listAgentId}?tab=overview"]`)
         .filter({ hasText: LIST_AGENT_INSTRUCTIONS }),
     ).toHaveCount(1)
 
@@ -162,13 +162,18 @@ test.describe('Agent Creation — creator page', () => {
     ).toBeVisible()
     await expect(page.getByTestId('chat-input')).toBeVisible()
 
-    // The four STARTER_PROMPTS are the only way to start the conversation
+    // The six STARTER_PROMPTS are the only way to start the conversation
     // without typing; each one is an append() trigger.
     const suggestions = page
       .locator('[aria-label="Quick suggestions"]')
       .getByRole('button')
-    await expect(suggestions).toHaveCount(4)
-    await expect(suggestions.first()).toHaveText(STARTER_PROMPT)
+    const starters = [
+      STARTER_PROMPT, 'Capture leads', 'Answer FAQs', 'Appointments', 'Room bookings', 'Collect feedback'
+    ]
+    await expect(suggestions).toHaveCount(starters.length)
+    for (const [index, label] of starters.entries()) {
+      await expect(suggestions.nth(index)).toHaveAccessibleName(label)
+    }
 
     // The live preview panel holds the three fields required to create.
     await expect(page.getByPlaceholder('e.g., Support Assistant')).toBeVisible()
@@ -236,9 +241,9 @@ test.describe('Agent Creation — creator page', () => {
     try {
       // The success screen replaces the builder and names the new agent.
       await expect(
-        page.getByRole('heading', { name: 'Your agent is ready!' }),
+        page.getByRole('heading', { name: 'Agent created' }),
       ).toBeVisible()
-      await expect(page.getByText(`${name} has been created`)).toBeVisible()
+      await expect(page.getByText(`${name} is saved`)).toBeVisible()
 
       // …and the agent is really persisted, with the values typed into the form.
       const read = await request.get(`/api/agents/${createdId}`, {
@@ -481,7 +486,7 @@ test.describe('Agent Creation — detail page', () => {
       expect(res?.status()).toBe(200)
 
       // Only the loaded agent produces this heading (AgentDashboardTabs h2).
-      await expect(page.getByRole('heading', { level: 2, name })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
       // app/agents/[id]/error.tsx must not have caught anything.
       await expect(page.getByText('Could not load this agent')).toHaveCount(0)
     } finally {

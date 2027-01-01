@@ -1,7 +1,9 @@
 import Link from 'next/link'
 import { isMultiTenant } from '@/lib/platform-mode'
 
-import { getAgents, getAgentConversations } from '@/app/actions'
+import { getAgentsForTenant } from '@vibesboard/agents/server'
+import { listAgentConversations } from '@vibesboard/agents/conversations'
+import { canEditAgent } from '@vibesboard/agents/permissions'
 import { SidebarAgentGroup } from '@/components/sidebar-agent-group'
 import { TenantSwitcher } from '@/components/tenants'
 import { Button } from '@/components/ui/button'
@@ -25,10 +27,29 @@ export async function SidebarList({ userId }: SidebarListProps) {
   const tenants =
     rawTenants.length > 0 ? await enrichTenantsWithMembers(rawTenants) : []
 
-  const [agents, conversations] = await Promise.all([
-    getAgents(userId),
-    getAgentConversations(userId)
-  ])
+  const agents = currentTenantId
+    ? await getAgentsForTenant(currentTenantId, undefined, 8)
+    : []
+  const conversations = (
+    await Promise.all(
+      agents.map(async agent => {
+        if (
+          !currentTenantId ||
+          !userId ||
+          !(await canEditAgent({
+            sessionUserId: userId,
+            tenantId: currentTenantId,
+            agentOwnerId: agent.userId
+          }))
+        )
+          return []
+        return listAgentConversations(currentTenantId, agent.id, {
+          visitors: true,
+          limit: 10
+        })
+      })
+    )
+  ).flat()
 
   const conversationsByAgent = conversations.reduce(
     (acc, convo) => {
@@ -71,9 +92,12 @@ export async function SidebarList({ userId }: SidebarListProps) {
       </div>
       <div className="space-y-2 pb-4">
         <div className="flex items-center justify-between px-4">
-          <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f7f80]">
-            Agents
+          <span className="text-[11px] font-medium tracking-[0.08em] text-[#6f7f80] uppercase">
+            Recent agents
           </span>
+          <Link href="/agents" className="text-xs hover:underline">
+            All agents
+          </Link>
         </div>
         {agents?.length ? (
           <div className="space-y-0.5 px-2">
@@ -95,7 +119,7 @@ export async function SidebarList({ userId }: SidebarListProps) {
       {whatsappInboxEnabled && (
         <div className="space-y-2 border-t border-[#e4e3e3] py-4 dark:border-[#344348]">
           <div className="flex items-center justify-between px-4">
-            <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f7f80]">
+            <span className="text-[11px] font-medium tracking-[0.08em] text-[#6f7f80] uppercase">
               WhatsApp Inbox
             </span>
           </div>
@@ -113,7 +137,7 @@ export async function SidebarList({ userId }: SidebarListProps) {
       {instagramInboxEnabled && (
         <div className="space-y-2 border-t border-[#e4e3e3] py-4 dark:border-[#344348]">
           <div className="flex items-center justify-between px-4">
-            <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f7f80]">
+            <span className="text-[11px] font-medium tracking-[0.08em] text-[#6f7f80] uppercase">
               Instagram Inbox
             </span>
           </div>

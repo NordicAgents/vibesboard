@@ -1,3 +1,4 @@
+import { replyMarker, replySuggestions } from './reply-suggestions.ts'
 import { COMPLETION_MARKERS } from './prompts.ts'
 
 export type CompletionReason =
@@ -9,11 +10,10 @@ export type CompletionReason =
   | 'max_messages' // backward compat
   | null
 
-const SUGGESTIONS_MARKER_REGEX = /<!--SUGGESTIONS:\s*(\{[\s\S]*?\})-->/g
 const HANDOFF_TO_AGENT_REGEX = /\[HANDOFF_TO_AGENT:([a-zA-Z0-9_-]+)\]/
 const CHAT_COMPLETE_MARKER_REGEX =
   /<!--CHAT_COMPLETE:\s*(\{[\s\S]*?\})\s*-->/g
-const CHAT_COMPLETE_START = '<!--CHAT_COMPLETE:'
+const PRIVATE_ANSWERS = /<!--\s*ANSWERS:[\s\S]*?(?:-->|$)/gi
 
 /**
  * Detects completion markers in text and returns the reason
@@ -65,20 +65,19 @@ export function extractHandoffTarget(text: string): string | null {
 /**
  * Strips completion markers from text
  */
-export function stripCompletionMarkers(text: string): string {
+function withoutMarkers(text: string): string {
   return text
+    .replace(PRIVATE_ANSWERS, '')
     .replace(COMPLETION_MARKERS.COLLECTION_COMPLETE, '')
     .replace(COMPLETION_MARKERS.INFO_COMPLETE, '')
     .replace(COMPLETION_MARKERS.HANDOFF_TO_HUMAN, '')
     .replace(HANDOFF_TO_AGENT_REGEX, '')
-    .replace(SUGGESTIONS_MARKER_REGEX, '')
+    .replace(replyMarker, '')
     .replace(CHAT_COMPLETE_MARKER_REGEX, '')
-    .trim()
 }
 
-interface CompletionStreamOptions {
-  /** Pass tap-to-reply suggestions on to a client that shows them as buttons. */
-  keepSuggestions?: boolean
+export function stripCompletionMarkers(text: string): string {
+  return withoutMarkers(text).trim()
 }
 
 /**
@@ -92,7 +91,7 @@ export function createCompletionTransformStream(
   maxResponses?: number | null,
   currentResponseCount?: number,
   handoffTargetNames?: Record<string, string>,
-  options: CompletionStreamOptions = {}
+  suggestionLimit = 0
 ): TransformStream<Uint8Array, Uint8Array> {
   const decoder = new TextDecoder()
   const encoder = new TextEncoder()
@@ -101,7 +100,7 @@ export function createCompletionTransformStream(
   // Hold back enough chars to cover short markers ([COLLECTION_COMPLETE] = 21 chars).
   // SUGGESTIONS markers are open-ended in length, so we detect their start explicitly.
   const HOLD_BACK = 30
-  const SUGGESTIONS_START = '<!--SUGGESTIONS:'
+  const metadataStart = /<!--\s*(?:SUGGESTIONS|ANSWERS|CHAT_COMPLETE):/i
 
   return new TransformStream({
     transform(chunk, controller) {
@@ -110,24 +109,12 @@ export function createCompletionTransformStream(
       buffer += text
       held += text
 
-      // If SUGGESTIONS marker has started, hold everything from that point
-      // so the full (potentially long) marker can be stripped at flush time.
-      const suggestionsIdx = held.indexOf(SUGGESTIONS_START)
-      if (suggestionsIdx !== -1) {
-        if (suggestionsIdx > 0) {
-          controller.enqueue(encoder.encode(held.slice(0, suggestionsIdx)))
-          held = held.slice(suggestionsIdx)
-        }
-        return
-      }
-
-      // Hold model-authored completion metadata until the full marker is
-      // available so its opening fragment cannot leak into the response.
-      const completionIdx = held.indexOf(CHAT_COMPLETE_START)
-      if (completionIdx !== -1) {
-        if (completionIdx > 0) {
-          controller.enqueue(encoder.encode(held.slice(0, completionIdx)))
-          held = held.slice(completionIdx)
+      // Hold from the earliest metadata marker, including across chunk boundaries.
+      const marker = held.search(metadataStart)
+      if (marker !== -1) {
+        if (marker) {
+          controller.enqueue(encoder.encode(withoutMarkers(held.slice(0, marker))))
+          held = held.slice(marker)
         }
         return
       }
@@ -146,17 +133,11 @@ export function createCompletionTransformStream(
 
       // Release the held tail, stripped of any completion markers
       if (held) {
-        const cleanedHeld = stripCompletionMarkers(held)
+        // The first space can separate the tail from an already emitted word.
+        const cleanedHeld = withoutMarkers(held).trimEnd()
         if (cleanedHeld) {
           controller.enqueue(encoder.encode(cleanedHeld))
         }
-      }
-
-      const suggestions = options.keepSuggestions
-        ? buffer.match(SUGGESTIONS_MARKER_REGEX)?.at(-1)
-        : null
-      if (suggestions && !completionReason) {
-        controller.enqueue(encoder.encode(`\n${suggestions}`))
       }
 
       // Check max responses threshold
@@ -182,6 +163,13 @@ export function createCompletionTransformStream(
       // LLM completion reason takes priority over max_responses.
       const effectiveReason =
         completionReason || (maxResponsesReached ? 'max_responses' : null)
+      if (!effectiveReason && suggestionLimit > 0) {
+        const suggestions = replySuggestions(buffer, Math.min(5, suggestionLimit))
+        if (suggestions.length) {
+          const payload = JSON.stringify({ suggestions }).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e')
+          controller.enqueue(encoder.encode(`\n<!--SUGGESTIONS:${payload}-->`))
+        }
+      }
       if (effectiveReason) {
         const metadata = {
           chatComplete: effectiveReason !== 'handoff_to_agent',
@@ -202,13 +190,13 @@ export function wrapStreamWithCompletionDetection(
   maxResponses?: number | null,
   currentResponseCount?: number,
   handoffTargetNames?: Record<string, string>,
-  options: CompletionStreamOptions = {}
+  suggestionLimit = 0
 ): ReadableStream<Uint8Array> {
   const transformStream = createCompletionTransformStream(
     maxResponses,
     currentResponseCount,
     handoffTargetNames,
-    options
+    suggestionLimit
   )
   return stream.pipeThrough(transformStream)
 }

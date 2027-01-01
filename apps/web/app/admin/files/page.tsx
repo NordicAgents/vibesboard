@@ -6,7 +6,7 @@ import { AdminFileMonitor } from '@/components/admin/admin-file-monitor'
 
 export const metadata: Metadata = {
   title: 'File Processing Monitor - Admin',
-  description: 'Monitor and manage file processing for RAG system'
+  description: 'Monitor and manage file processing'
 }
 
 export default async function AdminFilesPage() {
@@ -26,7 +26,7 @@ export default async function AdminFilesPage() {
       <div className="mb-8">
         <h1 className="text-3xl font-bold">File Processing Monitor</h1>
         <p className="mt-2 text-muted-foreground">
-          Monitor and manually trigger RAG file processing across all agents
+          Monitor and manually trigger file processing across all agents
         </p>
       </div>
 

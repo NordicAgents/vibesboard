@@ -39,3 +39,20 @@ describe('agent file client', () => {
     ])
   })
 })
+
+it('retries an interrupted upload indexing request but surfaces permanent failures', async () => {
+  const { indexAgentFile } = await import('./agent-files-client.ts')
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(new Response('', { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ ok: true }))
+    .mockResolvedValueOnce(Response.json({ error: 'No text' }, { status: 422 }))
+  vi.stubGlobal('fetch', fetchMock)
+  const retry = vi.fn()
+  await indexAgentFile('a', { fileKey: 'x' }, retry)
+  expect(retry).toHaveBeenCalledTimes(1)
+  await expect(indexAgentFile('a', { fileKey: 'y' }, retry)).rejects.toThrow(
+    'No text'
+  )
+  expect(fetchMock).toHaveBeenCalledTimes(3)
+})

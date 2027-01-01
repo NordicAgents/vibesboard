@@ -194,6 +194,7 @@ export const rowToConversation = (
   agentId: row.agentId,
   userId: row.userId,
   externalId: row.externalId,
+  askSourceId: row.askSourceId,
   summary: row.summary ?? null,
   messages: messageRows.map(messageRowToMessage),
   closedAt: row.closedAt ? row.closedAt.toISOString() : null,
