@@ -59,7 +59,18 @@ export function PublicAgentExperience({
     (_messages?: unknown, conversationId?: string) => {
       if (conversationId) setCompletedConversationId(conversationId)
       if (canClose) {
-        window.parent.postMessage({ type: 'vibeagent:close' }, '*')
+        const parent =
+          document.referrer ||
+          new URLSearchParams(window.location.hash.slice(1)).get('parentOrigin')
+        if (parent && URL.canParse(parent)) {
+          const target = new URL(parent)
+          if (target.protocol === 'https:' || target.protocol === 'http:') {
+            window.parent.postMessage(
+              { type: 'vibeagent:close' },
+              target.origin
+            )
+          }
+        }
       }
       setShowThankYou(true)
     },

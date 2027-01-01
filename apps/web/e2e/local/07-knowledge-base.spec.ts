@@ -632,9 +632,9 @@ test.describe('Knowledge Base — UI', () => {
 
     // Radix only mounts the active TabsContent, so the card below can only be
     // on screen if the deep link actually resolved to the knowledge tab.
-    const knowledgeTab = page.getByRole('tab', { name: /^knowledge$/i })
+    const knowledgeTab = page.getByRole('button', { name: /^knowledge$/i })
     await expect(knowledgeTab).toBeVisible({ timeout: 20_000 })
-    await expect(knowledgeTab).toHaveAttribute('aria-selected', 'true')
+    await expect(knowledgeTab).toHaveAttribute('aria-current', 'page')
 
     // Rendered only by ToolsFilesManager (components/agents/tools-files-manager.tsx).
     await expect(page.getByText('Agent knowledge', { exact: true })).toBeVisible()
@@ -647,11 +647,11 @@ test.describe('Knowledge Base — UI', () => {
 
   test('simple dashboard opens the knowledge editor without an extra save', async ({page}) => {
     await page.goto(`/agents/${sharedAgentId}?tab=setup`)
-    await page.getByRole('button', {name:'Simple view'}).click()
+    await page.getByRole('button', {name:'Simple editor'}).click()
     await page.getByRole('button', {name:/Knowledge Add files/}).click()
     await expect(page.getByRole('heading', {name:'Agent knowledge'})).toBeVisible()
     await expect(page.getByRole('button', {name:'Save Changes'})).toHaveCount(0)
-    await expect(page.getByRole('link', {name:/Try chat/})).toBeVisible()
+    await expect(page.getByRole('link', {name:/Test my agent/})).toBeVisible()
   })
 
   test('the knowledge tab lists the agent files and offers an enabled upload button', async ({

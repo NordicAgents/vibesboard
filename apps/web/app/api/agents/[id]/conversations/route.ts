@@ -43,33 +43,7 @@ export async function GET(
   if (view === 'responses' || view === 'visitors' || view === 'csv') {
     const query = paramsIn.get('q') ?? ''
     if (view === 'csv') {
-      const rows = await exportVisitorAnswers(agent.tenantId, id, {
-        query
-      })
-      const fields = [
-        ...new Set([
-          ...(agent.collectionFields ?? [])
-            .slice()
-            .sort((a, b) => a.order - b.order)
-            .map(f => f.label),
-          ...rows.flatMap(r => Object.keys(r.answers ?? {}))
-        ])
-      ]
-      const csv = responsesCsv(
-        ['Conversation ID', 'Updated (UTC)', ...fields],
-        rows.map(r => [
-          r.id,
-          r.updatedAt.toISOString(),
-          ...fields.map(k => r.answers?.[k] ?? '')
-        ])
-      )
-      return new NextResponse(csv, {
-        headers: {
-          'Content-Type': 'text/csv;charset=utf-8',
-          'Content-Disposition': 'attachment; filename="responses.csv"',
-          'Cache-Control': 'private, no-store'
-        }
-      })
+      return exportCsv(agent, id, query)
     }
     const limit = view === 'visitors' ? 5 : 10
     const page = Number(paramsIn.get('page') ?? 0)
@@ -86,4 +60,38 @@ export async function GET(
   }
   const conversations = await listAgentConversations(agent.tenantId, agent.id)
   return NextResponse.json({ conversations })
+}
+
+async function exportCsv(
+  agent: NonNullable<Awaited<ReturnType<typeof getAgentById>>>,
+  id: string,
+  query: string
+) {
+  const rows = await exportVisitorAnswers(agent.tenantId, id, {
+    query
+  })
+  const fields = [
+    ...new Set([
+      ...(agent.collectionFields ?? [])
+        .slice()
+        .sort((a, b) => a.order - b.order)
+        .map(f => f.label),
+      ...rows.flatMap(r => Object.keys(r.answers ?? {}))
+    ])
+  ]
+  const csv = responsesCsv(
+    ['Conversation ID', 'Updated (UTC)', ...fields],
+    rows.map(r => [
+      r.id,
+      r.updatedAt.toISOString(),
+      ...fields.map(k => r.answers?.[k] ?? '')
+    ])
+  )
+  return new NextResponse(csv, {
+    headers: {
+      'Content-Type': 'text/csv;charset=utf-8',
+      'Content-Disposition': 'attachment; filename="responses.csv"',
+      'Cache-Control': 'private, no-store'
+    }
+  })
 }

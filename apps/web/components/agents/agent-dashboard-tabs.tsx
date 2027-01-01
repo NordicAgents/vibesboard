@@ -186,7 +186,11 @@ export function AgentDashboardTabs({
         </div>
         <div className="flex items-center gap-2">
           <AgentTestButton agentId={agent.id} variant="outline" />
-          <Button className="gap-2" onClick={() => handleTabChange('share')}>
+          <Button
+            aria-pressed={effectiveTab === 'share'}
+            className="gap-2"
+            onClick={() => handleTabChange('share')}
+          >
             <Share2 className="size-4" />
             Share
           </Button>

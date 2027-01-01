@@ -809,9 +809,9 @@ test.describe('Quick Suggestions', () => {
     await expect(
       panel.getByText('Quick Suggestions', { exact: true }),
     ).toBeVisible({ timeout: 20_000 })
-    await expect(panel.getByText('Off', { exact: true })).toBeVisible()
-    await expect(panel.getByText('Smart', { exact: true })).toBeVisible()
-    await expect(panel.getByText('Always', { exact: true })).toBeVisible()
+    await expect(panel.getByRole('button', { name: 'Off', exact: true })).toBeVisible()
+    await expect(panel.getByRole('button', { name: 'Smart', exact: true })).toBeVisible()
+    await expect(panel.getByRole('button', { name: 'Always', exact: true })).toBeVisible()
 
     // agent-setup-tab.tsx:371-377 — the blurb and the count input are derived
     // from the SAVED mode, so a page that ignores the agent fails here.

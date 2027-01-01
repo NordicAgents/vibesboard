@@ -130,16 +130,11 @@ test('stubbed model reply surfaces in the chat UI (best-effort)', async ({
     'No agent available for the E2E tenant and none could be created via /api/agents; cannot exercise the chat UI.',
   )
 
-  await page.goto(`/agents/${agentId}`)
+  await page.goto(`/agents/${agentId}?tab=ask`)
   // Let the agent page (and its lazily-compiled chunks) settle before typing.
   await page.waitForLoadState('networkidle')
 
-  // For the owner, /agents/[id] renders the "Ask AI" surface (AgentAskChat),
-  // which uses PromptForm — a single <textarea> with placeholder
-  // "Ask about your visitor conversations…". The standard agent chat
-  // ("Type your message...") only renders for read-only visitors / the widget,
-  // so we target the textarea generically to be robust to which surface loads.
-  const input = page.locator('textarea').first()
+  const input = page.getByTestId('chat-input')
   await expect(input).toBeVisible({ timeout: 30_000 })
 
   await input.fill('Summarize the visitor conversations')

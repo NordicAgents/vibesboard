@@ -165,7 +165,9 @@
           '/widget/' +
           encodeURIComponent(agentId) +
           '?embed=true&theme=' +
-          encodeURIComponent(theme)
+          encodeURIComponent(theme) +
+          '#parentOrigin=' +
+          encodeURIComponent(window.location.origin)
       }
       panel.classList.add('va-open')
       overlay.classList.add('va-open')
@@ -185,7 +187,7 @@
 
   // Listen for messages from the iframe
   window.addEventListener('message', function (e) {
-    if (e.origin !== origin) return
+    if (e.origin !== origin || e.source !== iframe.contentWindow) return
     if (e.data && e.data.type === 'vibeagent:close') {
       if (isOpen) toggleWidget()
     }

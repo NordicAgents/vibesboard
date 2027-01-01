@@ -241,9 +241,9 @@ test.describe('Agent Creation — creator page', () => {
     try {
       // The success screen replaces the builder and names the new agent.
       await expect(
-        page.getByRole('heading', { name: 'Your agent is ready!' }),
+        page.getByRole('heading', { name: 'Agent created' }),
       ).toBeVisible()
-      await expect(page.getByText(`${name} has been created`)).toBeVisible()
+      await expect(page.getByText(`${name} is saved`)).toBeVisible()
 
       // …and the agent is really persisted, with the values typed into the form.
       const read = await request.get(`/api/agents/${createdId}`, {
@@ -486,7 +486,7 @@ test.describe('Agent Creation — detail page', () => {
       expect(res?.status()).toBe(200)
 
       // Only the loaded agent produces this heading (AgentDashboardTabs h2).
-      await expect(page.getByRole('heading', { level: 2, name })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
       // app/agents/[id]/error.tsx must not have caught anything.
       await expect(page.getByText('Could not load this agent')).toHaveCount(0)
     } finally {

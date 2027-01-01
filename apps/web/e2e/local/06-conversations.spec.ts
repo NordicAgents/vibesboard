@@ -377,19 +377,12 @@ test.describe('Conversations — UI', () => {
     await page.goto(`/agents/${agentId}`)
     await expect(page).not.toHaveURL(/sign-in/)
     // Wait for hydration before touching the layout controls.
-    await expect(page.getByTestId('chat-input')).toBeVisible({
+    await expect(page.getByRole("tab", {name: "Conversations"})).toBeVisible({
       timeout: 15_000,
     })
 
-    // Documented precondition: the agent's own sidebar ("Visitor Chat History")
-    // is only handed to DashboardLayout while the primary app sidebar is
-    // collapsed (agent-chat-with-layout.tsx:498), and `sidebar-is-open`
-    // defaults to true in a fresh browser context.
-    const collapsePrimarySidebar = page.getByRole('button', {
-      name: 'Close Sidebar',
-    })
-    await expect(collapsePrimarySidebar).toBeVisible({ timeout: 10_000 })
-    await collapsePrimarySidebar.click()
+    // Conversations opens with the agent history visible.
+    await expect(page.getByRole('button', { name: 'Open Sidebar' })).toBeVisible()
 
     // Scope to the agent sidebar: the primary sidebar also lists visitor
     // conversations, and asserting page-wide would let it satisfy this test.
@@ -410,7 +403,7 @@ test.describe('Conversations — UI', () => {
   test('the Ask AI surface renders its input on the agent page', async ({
     page,
   }) => {
-    await page.goto(`/agents/${agentId}`)
+    await page.goto(`/agents/${agentId}?tab=ask`)
     await expect(page).not.toHaveURL(/sign-in/)
 
     const input = page.getByTestId('chat-input')
@@ -419,13 +412,13 @@ test.describe('Conversations — UI', () => {
     // and focus views can occupy the same slot (agent-chat-with-layout.tsx:517-546),
     // so a view-mode regression fails here with a readable message.
     await expect(input).toHaveAttribute('placeholder', /visitor conversations/i)
-    await expect(page.getByText('ASK AI', { exact: true })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "What would you like to know?" })).toBeVisible()
   })
 
   test('Ask AI sends a question and renders the stubbed reply', async ({
     page,
   }) => {
-    await page.goto(`/agents/${agentId}`)
+    await page.goto(`/agents/${agentId}?tab=ask`)
 
     const input = page.getByTestId('chat-input')
     await expect(input).toBeVisible({ timeout: 15_000 })

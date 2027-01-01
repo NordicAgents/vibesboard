@@ -331,55 +331,18 @@ export function AgentSetupTab({
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex gap-2">
-            <Badge
-              variant={quickSuggestionsMode === 'off' ? 'default' : 'secondary'}
-              className={cn(
-                'flex-1 cursor-pointer justify-center py-2 transition-all',
-                quickSuggestionsMode === 'off' &&
-                  'bg-primary text-primary-foreground',
-                !canEdit && 'cursor-not-allowed opacity-60'
-              )}
-              onClick={() => {
-                if (!canEdit) return
-                onQuickSuggestionsModeChange('off')
-              }}
-            >
-              Off
-            </Badge>
-            <Badge
-              variant={
-                quickSuggestionsMode === 'smart' ? 'default' : 'secondary'
-              }
-              className={cn(
-                'flex-1 cursor-pointer justify-center py-2 transition-all',
-                quickSuggestionsMode === 'smart' &&
-                  'bg-primary text-primary-foreground',
-                !canEdit && 'cursor-not-allowed opacity-60'
-              )}
-              onClick={() => {
-                if (!canEdit) return
-                onQuickSuggestionsModeChange('smart')
-              }}
-            >
-              Smart
-            </Badge>
-            <Badge
-              variant={
-                quickSuggestionsMode === 'always' ? 'default' : 'secondary'
-              }
-              className={cn(
-                'flex-1 cursor-pointer justify-center py-2 transition-all',
-                quickSuggestionsMode === 'always' &&
-                  'bg-primary text-primary-foreground',
-                !canEdit && 'cursor-not-allowed opacity-60'
-              )}
-              onClick={() => {
-                if (!canEdit) return
-                onQuickSuggestionsModeChange('always')
-              }}
-            >
-              Always
-            </Badge>
+            {(['off', 'smart', 'always'] as const).map(mode => (
+              <button
+                key={mode}
+                type="button"
+                disabled={!canEdit}
+                aria-pressed={quickSuggestionsMode === mode}
+                className="flex-1 rounded-full bg-muted px-2 py-2 text-sm font-medium text-muted-foreground transition-colors aria-pressed:bg-[#a7e26e] aria-pressed:text-[#192425] disabled:opacity-60"
+                onClick={() => onQuickSuggestionsModeChange(mode)}
+              >
+                {mode === 'off' ? 'Off' : mode === 'smart' ? 'Smart' : 'Always'}
+              </button>
+            ))}
           </div>
           <p className="text-xs text-muted-foreground">
             {quickSuggestionsMode === 'off'

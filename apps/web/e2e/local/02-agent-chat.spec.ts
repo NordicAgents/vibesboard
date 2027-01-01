@@ -243,12 +243,12 @@ test.describe('Agent Chat — UI', () => {
   })
 
   test('agent page renders the Ask AI composer', async ({ page }) => {
-    await page.goto(`/agents/${readOnlyAgent.id}`)
+    await page.goto(`/agents/${readOnlyAgent.id}?tab=ask`)
     await expect(page).not.toHaveURL(/sign-in/)
 
     // Rendered only by components/agents/agent-ask-chat.tsx (empty state), not
     // by the shared dashboard layout.
-    await expect(page.getByRole('heading', { name: 'ASK AI' })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'What would you like to know?' })).toBeVisible({
       timeout: 15_000,
     })
     const input = page.getByTestId('chat-input')
@@ -257,6 +257,7 @@ test.describe('Agent Chat — UI', () => {
       'placeholder',
       /Ask about your visitor conversations/
     )
+    await expect(page.getByRole('button', { name: 'Visitor chats' })).toHaveCount(0)
     await expect(input).toHaveValue('')
   })
 
@@ -265,7 +266,7 @@ test.describe('Agent Chat — UI', () => {
     request,
   }) => {
     const { id } = await createAgent(request, 'ui-send')
-    await page.goto(`/agents/${id}`)
+    await page.goto(`/agents/${id}?tab=ask`)
     await expect(page.getByTestId('chat-input')).toBeVisible({ timeout: 15_000 })
 
     // A brand-new agent has no conversations, so nothing is seeded into the
@@ -312,7 +313,7 @@ test.describe('Agent Chat — UI', () => {
     request,
   }) => {
     const { id } = await createAgent(request, 'ui-clear')
-    await page.goto(`/agents/${id}`)
+    await page.goto(`/agents/${id}?tab=ask`)
     await expect(page.getByTestId('chat-input')).toBeVisible({ timeout: 15_000 })
 
     const message = `Clear me after send ${Date.now()}`
@@ -344,7 +345,7 @@ test.describe('Agent Chat — UI', () => {
   })
 
   test('empty and whitespace-only input cannot be submitted', async ({ page }) => {
-    await page.goto(`/agents/${readOnlyAgent.id}`)
+    await page.goto(`/agents/${readOnlyAgent.id}?tab=ask`)
     const input = page.getByTestId('chat-input')
     await expect(input).toBeVisible({ timeout: 15_000 })
 
@@ -367,7 +368,7 @@ test.describe('Agent Chat — UI', () => {
     expect(askRequests).toEqual([])
     await expect(input).toHaveValue('   ')
     // Still the empty state — no user bubble was appended.
-    await expect(page.getByRole('heading', { name: 'ASK AI' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'What would you like to know?' })).toBeVisible()
     await expect(chatArea(page).getByText(STUB_REPLY)).toHaveCount(0)
   })
 
@@ -375,12 +376,12 @@ test.describe('Agent Chat — UI', () => {
     await page.goto(`/agents/${readOnlyAgent.id}?tab=configure`)
     await expect(page).not.toHaveURL(/sign-in/)
 
-    const setupTab = page.getByRole('tab', { name: /^setup$/i })
+    const setupTab = page.getByRole('tab', { name: /^configure$/i })
     await expect(setupTab).toBeVisible({ timeout: 20_000 })
     // `configure` is a legacy alias resolved to `setup` in
     // components/agents/agent-dashboard-tabs.tsx.
     await expect(setupTab).toHaveAttribute('data-state', 'active')
-    await expect(page.getByRole('tab', { name: /^knowledge$/i })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^knowledge$/i })).toBeVisible()
 
     // The Setup panel is showing *this* agent's configuration, not an empty shell.
     await expect(page.getByPlaceholder('Agent name')).toHaveValue(readOnlyAgent.name)

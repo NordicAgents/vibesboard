@@ -243,6 +243,7 @@ function AskThread({
           minRows={empty ? 2 : 1}
           maxRows={5}
           maxLength={2000}
+          data-testid="chat-input"
           aria-label="Ask about visitor conversations"
           placeholder={
             empty ? 'Ask about your visitor conversations…' : 'Ask a follow-up…'

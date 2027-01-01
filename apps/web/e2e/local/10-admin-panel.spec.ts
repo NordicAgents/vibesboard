@@ -114,7 +114,7 @@ test.describe('Admin Dashboard', () => {
     const cards: Array<[string, string]> = [
       ['/admin/tenants', 'Manage organizations and their settings'],
       ['/admin/branding', 'Set platform-wide default branding'],
-      ['/admin/files', 'Monitor RAG file processing status'],
+      ['/admin/files', 'Monitor file processing status'],
     ]
     for (const [href, description] of cards) {
       const card = page.getByRole('link', { name: new RegExp(description, 'i') })
