@@ -389,7 +389,8 @@ export function AgentChatWithLayout({
               }
             />
           </div>
-        ) : agentPageShell?.isSidebarOpen && canEdit ? (
+        ) : (activeTab || wantsEditor || agentPageShell?.isSidebarOpen) &&
+          canEdit ? (
           activeTab === 'editor' ? (
             <div className="h-full bg-[#f7f7f5] dark:bg-[#222f30]">
               <AgentFocusView
