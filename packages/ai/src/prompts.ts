@@ -57,11 +57,12 @@ Rules for structured collection:
 function getModeInstructions(agent: VibeAgent): string {
   if (agent.mode === 'collector') {
     const fieldsPrompt = getCollectionFieldsPrompt(agent)
-    const greeting = agent.greetingText || 'Hi! I have a few questions for you.'
+    const greeting = agent.greetingText || 'Hi! What would you like to share?'
     return `
 IMPORTANT - Information Collection Mode:
 Your primary goal is to gather specific information from the user efficiently.
-- Begin your first response with a brief, friendly greeting based on the following text: "${greeting}". Then naturally lead into your first data collection question. Keep it to one short paragraph — greet and ask in the same message.
+- The opening message shown to the visitor is "${greeting}". Do not repeat the greeting or ask for an answer already given. Treat the first visitor message as a possible answer to the opening question. If they only say hello, ask the first unanswered question.
+- Even after collection, accept follow-ups and corrections. Never tell the visitor the chat has closed.
 - Ask clear, focused questions to collect the required data — one question at a time
 - Keep the conversation concise and on-topic
 - Do NOT emit the completion marker until you have collected ALL necessary information specified in your instructions${fieldsPrompt ? ' and the required fields listed below' : ''}
@@ -144,8 +145,11 @@ function getWrapUpInstructions(
 }
 
 function getSchedulingInstructions(agent: VibeAgent): string {
-  const config = agent.schedulingConfig
-  if (!config?.enabled) return ''
+  const action = agent.actions?.find(a => a.enabled && a.type === 'appointments')
+  const config = action
+    ? action.config as typeof agent.schedulingConfig
+    : agent.schedulingConfig
+  if (!config || (!action && !config.enabled)) return ''
 
   const dayNames = [
     'Sunday',
@@ -156,7 +160,7 @@ function getSchedulingInstructions(agent: VibeAgent): string {
     'Friday',
     'Saturday'
   ]
-  const availableDaysList = config.availableDays
+  const availableDaysList = [...config.availableDays]
     .sort((a, b) => a - b)
     .map(d => dayNames[d])
     .join(', ')
@@ -164,6 +168,11 @@ function getSchedulingInstructions(agent: VibeAgent): string {
   return `
 ## Calendar & Scheduling
 You have access to scheduling tools. Use them to help users book, reschedule, or cancel meetings.
+
+Every calendar change requires a successful tool call in the CURRENT turn. Previous
+chat messages are not evidence that a change happened. If a call fails or is
+unavailable, tell the user the change is unconfirmed. Never invent confirmation.
+Pass ISO times with an explicit UTC offset for the configured timezone.
 
 BOOKING FLOW:
 1. Always call check_availability FIRST to see open slots before booking
@@ -174,11 +183,14 @@ BOOKING FLOW:
 RESCHEDULING FLOW:
 1. Ask for the attendee's email and current meeting time to locate the booking
 2. Check availability for the new preferred time
-3. Only reschedule after the user confirms
+3. Once confirmed, call reschedule_appointment with the original and new times. Wait for success before reporting the change.
 
 CANCELLATION FLOW:
 1. Ask for the attendee's email and meeting time to locate the booking
 2. Always confirm with the user before cancelling
+3. Once confirmed, call cancel_appointment. Wait for success before reporting cancellation.
+
+For appointment lookups always call list_appointments using the attendee email and date.
 
 RULES:
 - Format all dates/times in a human-readable way for the ${config.timezone} timezone
@@ -245,6 +257,7 @@ function getCalendarAvailabilityInstructions(agent: VibeAgent): string {
 
   return `
 ## Availability Checking
+This calendar is read-only. You can only check availability. Never submit enquiries or claim to reserve, change or cancel anything on this calendar.
 You have access to the check_booking_availability tool. Use it whenever a user asks about availability, free dates, or whether they can book ${resource}.
 
 RULES:
@@ -256,13 +269,26 @@ RULES:
 - If unavailable, suggest they try different dates`
 }
 
-function getDirectBookingInstructions(agent: VibeAgent): string {
+function getBookingInstructions(agent: VibeAgent, visitor = false): string {
   const config = agent.bookingConfig
-  if (!config?.enabled || config.mode !== 'direct') return ''
+  if (!config?.enabled || !config.resources.length) return ''
 
   const resourceNames = config.resources
     .map(r => `${r.name} (${r.timezone})`)
     .join(', ')
+
+  if (config.mode !== 'direct') {
+    return `## Stay requests
+Rooms: ${resourceNames}
+Use check_booking_availability for the requested room and local dates before offering a stay. Never guess availability.
+If available, collect the guest's name, email, phone, party size and arrival and departure times. After the guest confirms, use create_booking to submit the enquiry. Only report success after the tool succeeds. Explain that the host must confirm the stay and no dates are reserved. You cannot change or cancel reservations.`
+  }
+
+  if (visitor) {
+    return `## Room availability
+Rooms: ${resourceNames}
+Only check availability with check_booking_availability. You cannot see guest details, reserve, change or cancel rooms. Direct visitors to the property for these requests. Never claim a reservation was made.`
+  }
 
   return `
 ## Booking Management
@@ -288,6 +314,7 @@ TOOL USAGE:
 }
 
 interface PromptOptions {
+  visitor?: boolean
   hasFileOverflow?: boolean
   handoffTargetNames?: Record<string, string>
   remainingResponses?: number | null
@@ -340,28 +367,26 @@ export function buildAgentSystemPrompt(
     now = new Date()
   } = options ?? {}
 
-  const toolsText = agent.tools.length
-    ? agent.tools
+  const visibleTools = agent.tools.filter(
+    tool => tool.type !== 'builtin:bash' && tool.type !== 'builtin:file_search'
+  )
+  const toolsText = visibleTools.length
+    ? visibleTools
         .map(tool => `- ${tool.name}: ${tool.description ?? 'Custom tool'}`)
         .join('\n')
-    : 'No external tools are enabled for this agent.'
+    : hasFileOverflow ? '' : 'No external tools are enabled for this agent.'
 
   // Context block: adapts wording based on whether content was pre-loaded
   let contextBlock: string
   if (context) {
     contextBlock = `REFERENCE DOCUMENTS — The following documents and sources have been loaded. Use them to answer questions accurately and cite filenames or URLs when relevant.\n${context}`
-    if (hasFileOverflow) {
-      contextBlock += `\nNote: Some documents were too large to include in full. Use the file_search tool to query their content when needed.`
-    }
   } else {
     contextBlock =
       'No additional reference material is available for this query.'
   }
 
-  const fileSearchGuidance = agent.tools.some(
-    tool => tool.type === 'builtin:file_search'
-  )
-    ? 'When the question could be answered with the uploaded files, call the file_search tool with a concise query first, then answer using those snippets and cite filenames.'
+  const fileSearchGuidance = hasFileOverflow
+    ? 'Larger files are represented by excerpts. Use only relevant evidence from the supplied excerpts. Cite filenames and avoid guessing.'
     : ''
 
   const hasWebFetch = agent.tools.some(
@@ -384,8 +409,8 @@ export function buildAgentSystemPrompt(
 - These MUST be realistic ANSWERS or RESPONSES the user/customer would say — NOT follow-up questions from you.
 - Example: if you ask "What product are you looking for?", suggestions should be answers like "Laptops", "Headphones", "I need help with my order" — NOT more questions.
 - Think of them as quick-reply buttons: short phrases the customer would tap to answer your question or continue the conversation.
-- Marker format (one line, no code block): <!--SUGGESTIONS:{"suggestions":["...","...","..."]}-->
-- Suggestions must be plain text, <= 80 characters each, and in the same language as the user.
+- Marker format (one line, no code block): <!--SUGGESTIONS:{"suggestions":${JSON.stringify(Array.from({ length: quickSuggestionsCount }, (_, i) => `Reply ${i + 1}`))}}-->
+- Replace every example reply with a distinct, relevant response. Suggestions must be plain text, <= 80 characters each, and in the same language as the user.
 - NEVER include the suggestions marker in the same message as ${COMPLETION_MARKERS.COLLECTION_COMPLETE} or ${COMPLETION_MARKERS.INFO_COMPLETE}.
 - If quick suggestions mode is "always", you MUST include the marker after every assistant message (except completion messages).
 - If quick suggestions mode is "smart", you SHOULD include the marker at the start of the conversation and whenever you ask the user a question or need them to choose the next step.`
@@ -409,7 +434,11 @@ export function buildAgentSystemPrompt(
   const dataActionInstructions = getDataActionInstructions(agent)
   const calendarAvailabilityInstructions =
     getCalendarAvailabilityInstructions(agent)
-  const directBookingInstructions = getDirectBookingInstructions(agent)
+  const bookingInstructions = getBookingInstructions(agent, options?.visitor)
+
+  const calendarLimit = schedulingInstructions || calendarAvailabilityInstructions || bookingInstructions
+    ? ''
+    : 'Live calendar access is unavailable. For in-scope booking or availability requests, say immediately that you cannot check live availability or make changes. Never invent room types, openings, prices, or confirmations. Refer visitors to the business for confirmation.'
 
   const agentName = sanitizeForPrompt(agent.name)
   const domainScope = sanitizeForPrompt(agent.domain?.trim() || agent.name)
@@ -435,7 +464,8 @@ ${handoffInstructions}
 ${schedulingInstructions}
 ${dataActionInstructions}
 ${calendarAvailabilityInstructions}
-${directBookingInstructions}
+${bookingInstructions}
+${calendarLimit}
 ${wrapUpInstructions}
 
 Tooling:

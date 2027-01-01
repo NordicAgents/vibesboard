@@ -120,7 +120,7 @@ test.describe('Agent Settings — Setup tab', () => {
     await expect(page).not.toHaveURL(/sign-in/)
 
     // The legacy `configure` alias must resolve to the Setup tab.
-    await expect(page.getByRole('tab', { name: /^setup$/i })).toHaveAttribute(
+    await expect(page.getByRole('tab', { name: /^configure$/i })).toHaveAttribute(
       'aria-selected',
       'true',
     )
@@ -153,7 +153,7 @@ test.describe('Agent Settings — Setup tab', () => {
     // useAgentForm.hasChanges must be false for a freshly loaded agent — a
     // regression that makes the form dirty on mount (e.g. a default that does
     // not round-trip) would arm the save bar with no user edit.
-    await expect(saveBtn).toBeDisabled()
+    await expect(saveBtn).toHaveCount(0)
 
     await nameInput.fill(`${agent.name} edited`)
     await expect(saveBtn).toBeEnabled()
@@ -357,8 +357,8 @@ test.describe('Agent Settings — deletion', () => {
     const agent = await createAgent(request, 'Delete UI')
 
     await page.goto(`/agents/${agent.id}?tab=share`)
-    await expect(page.getByRole('tab', { name: /^share$/i })).toHaveAttribute(
-      'aria-selected',
+    await expect(page.getByRole('button', { name: /^share$/i })).toHaveAttribute(
+      'aria-pressed',
       'true',
     )
     // agent-share-tab.tsx:87-92 — only the Share tab renders the danger zone.

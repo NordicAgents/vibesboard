@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from '@vibesboard/policy/features'
 import { notFound } from 'next/navigation'
 
 import { getAgentById } from '@vibesboard/agents/server'
@@ -22,6 +23,12 @@ export default async function WidgetPage({
 
   // Strip to the public-safe subset before it crosses the client boundary.
   const publicAgent = toPublicAgent(agent)
+  if (
+    publicAgent.appointments &&
+    !(await isFeatureEnabled(agent.tenantId, 'AGENT_ACTIONS'))
+  ) {
+    delete publicAgent.appointments
+  }
 
   if (agent.allowAnonymous) {
     return <PublicAgentExperience agent={publicAgent} embed />

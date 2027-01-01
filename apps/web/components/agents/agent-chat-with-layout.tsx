@@ -1,5 +1,7 @@
 'use client'
 
+import type { VisitorStats } from './agent-responses'
+import { useDirectoryPage } from './use-directory-page'
 import * as React from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 
@@ -22,11 +24,10 @@ import { AgentDashboardTabs } from '@/components/agents/agent-dashboard-tabs'
 import { AgentFocusView } from '@/components/agents/agent-focus-view'
 import { AgentAskChat } from '@/components/agents/agent-ask-chat'
 import { ConversationView } from '@/components/agents/conversation-modal'
-import { useLocalStorage } from '@/lib/hooks/use-local-storage'
 import { Button } from '@/components/ui/button'
-import { IconRefresh, IconMessage } from '@/components/ui/icons'
+import { IconRefresh } from '@/components/ui/icons'
 import { getConversationPreview } from '@vibesboard/agents/conversation-preview'
-import { LayoutDashboard, Trash2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   AlertDialog,
@@ -43,6 +44,7 @@ interface AgentChatWithLayoutProps {
   agent: VibeAgent
   ownerId: string
   ownerSessions: VibeAgentConversation[]
+  stats: VisitorStats
   visitorSessions: VibeAgentConversation[]
   handoffConversations?: VibeAgentConversation[]
   hasUnsyncedConversations: boolean
@@ -56,6 +58,7 @@ export function AgentChatWithLayout({
   ownerId,
   ownerSessions,
   visitorSessions,
+  stats,
   handoffConversations = [],
   hasUnsyncedConversations,
   share,
@@ -67,14 +70,6 @@ export function AgentChatWithLayout({
   const agentPageShell = useAgentPageShell()
   const { isSidebarOpen, setIsSidebarOpen: setMainSidebarOpen } = useSidebar()
   const setSecondarySidebar = useSecondarySidebarSetter()
-  const [viewMode, setViewMode] = useLocalStorage<'focus' | 'advanced'>(
-    'agent-view-mode',
-    'focus'
-  )
-
-  // If URL has a ?tab= param, force advanced mode
-  const effectiveViewMode = activeTab ? 'advanced' : viewMode
-
   const setAgentSidebarOpen = agentPageShell?.setIsSidebarOpen
   const wasConfiguringRef = React.useRef(false)
 
@@ -115,7 +110,16 @@ export function AgentChatWithLayout({
   )
   const [selectedConversation, setSelectedConversation] =
     React.useState<VibeAgentConversation | null>(null)
-  const [visitorPage, setVisitorPage] = React.useState(1)
+  const visitorId = searchParams.get('session')
+  React.useEffect(() => {
+    if (!visitorId) {
+      setSelectedConversation(null)
+      return
+    }
+    const visitor = visitorSessions.find(session => session.id === visitorId)
+    setSelectedConversation(visitor ?? null)
+  }, [visitorId, visitorSessions, activeTab])
+
   const [refreshingSummaries, setRefreshingSummaries] = React.useState(false)
   const [deletingConversationId, setDeletingConversationId] = React.useState<
     string | null
@@ -169,10 +173,10 @@ export function AgentChatWithLayout({
         return
       }
       if (sessionId) {
-        router.push(`/agents/${agent.id}?session=${sessionId}`)
+        router.push(`/agents/${agent.id}?tab=ask&session=${sessionId}`)
         return
       }
-      router.push(`/agents/${agent.id}`)
+      router.push(`/agents/${agent.id}?tab=ask`)
     },
     [agent.id, router, canEdit]
   )
@@ -184,13 +188,15 @@ export function AgentChatWithLayout({
     []
   )
 
+  const [newThread, setNewThread] = React.useState(0)
   const handleNewChat = React.useCallback(() => {
+    setNewThread(n => n + 1)
     setActiveSessionId(null)
     if (!canEdit) {
       router.push(`/agents/${agent.id}/conversations/new`)
       return
     }
-    router.push(`/agents/${agent.id}`)
+    router.push(`/agents/${agent.id}?tab=ask`)
   }, [agent.id, router, canEdit])
 
   const handleRefreshSummaries = React.useCallback(async () => {
@@ -205,22 +211,7 @@ export function AgentChatWithLayout({
     }
   }, [agent.id, router])
 
-  // Pagination for visitor conversations
-  const itemsPerPage = 5
-  const totalVisitorPages = Math.ceil(visitorSessions.length / itemsPerPage)
-  const startIndex = (visitorPage - 1) * itemsPerPage
-  const endIndex = startIndex + itemsPerPage
-  const paginatedVisitorSessions = React.useMemo(
-    () => visitorSessions.slice(startIndex, endIndex),
-    [visitorSessions, startIndex, endIndex]
-  )
-
-  // Reset to page 1 if current page is out of bounds
-  React.useEffect(() => {
-    if (visitorPage > totalVisitorPages && totalVisitorPages > 0) {
-      setVisitorPage(1)
-    }
-  }, [visitorPage, totalVisitorPages])
+  const showAskHistory = canEdit && activeTab === 'ask' && !selectedConversation
 
   const sidebar = React.useMemo(
     () => (
@@ -238,61 +229,9 @@ export function AgentChatWithLayout({
           </div>
         )}
 
-        {/* Navigation */}
-        <div
-          className={`mb-4 grid gap-2 ${canEdit ? 'grid-cols-2' : 'grid-cols-1'}`}
-        >
-          {canEdit && (
-            <Button
-              variant={agentPageShell?.isSidebarOpen ? 'secondary' : 'ghost'}
-              size="sm"
-              className="justify-start gap-2 px-2"
-              data-mobile-menu-close="true"
-              onClick={() => {
-                setSelectedConversation(null)
-                setAgentSidebarOpen?.(true)
-                if (viewMode === 'focus') {
-                  router.push(`/agents/${agent.id}`)
-                } else {
-                  const params = new URLSearchParams(searchParams.toString())
-                  params.set('tab', 'setup')
-                  params.delete('configure')
-                  router.push(`/agents/${agent.id}?${params.toString()}`)
-                }
-              }}
-            >
-              <LayoutDashboard className="size-4" />
-              Dashboard
-            </Button>
-          )}
-          <Button
-            variant={!agentPageShell?.isSidebarOpen ? 'secondary' : 'ghost'}
-            size="sm"
-            className="justify-start gap-2 px-2"
-            data-mobile-menu-close="true"
-            onClick={() => {
-              setSelectedConversation(null)
-              if (!canEdit) {
-                router.push(`/agents/${agent.id}/conversations/new`)
-                return
-              }
-              setAgentSidebarOpen?.(false)
-              const params = new URLSearchParams(searchParams.toString())
-              params.delete('tab')
-              params.delete('configure')
-              const query = params.toString()
-              router.push(
-                query ? `/agents/${agent.id}?${query}` : `/agents/${agent.id}`
-              )
-            }}
-          >
-            <IconMessage className="size-4" />
-            {canEdit ? 'Ask AI' : 'Chat'}
-          </Button>
-        </div>
-
+        {!canEdit && <Button onClick={handleNewChat}>Chat</Button>}
         {/* Visitor Chat History */}
-        {canEdit && (
+        {canEdit && !showAskHistory && (
           <DashboardSidebarSection
             title="Visitor Chat History"
             action={
@@ -318,85 +257,20 @@ export function AgentChatWithLayout({
                 No visitor chats yet.
               </div>
             )}
-            {paginatedVisitorSessions.map(session => {
-              const label = getConversationPreview(
-                session.messages,
-                session.summary
-              )
-              const isSelected = selectedConversation?.id === session.id
-
-              return (
-                <DashboardSidebarItem
-                  key={session.id}
-                  active={isSelected}
-                  className={cn(
-                    'group',
-                    isSelected ? undefined : 'bg-[#f5f8f7] dark:bg-[#192425]'
-                  )}
-                  onClick={() => handleOpenConversation(session)}
-                >
-                  <div className="flex items-center gap-2">
-                    <div className="truncate font-medium" title={label}>
-                      {label}
-                    </div>
-                    {session.handedOff && (
-                      <span className="inline-flex shrink-0 items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
-                        Handoff
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <div className="text-[11px] text-gray-secondary">
-                      Updated {formatDate(session.updatedAt)}
-                    </div>
-                    <button
-                      onClick={e => {
-                        e.stopPropagation()
-                        setDeletingConversationId(session.id)
-                      }}
-                      className="ml-1 shrink-0 rounded p-0.5 text-gray-secondary opacity-0 transition-opacity hover:text-red-600 group-hover:opacity-100 dark:hover:text-red-400"
-                      aria-label="Delete conversation"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
-                  </div>
-                </DashboardSidebarItem>
-              )
-            })}
-            {visitorSessions.length > itemsPerPage && (
-              <div className="flex items-center justify-between gap-2 pt-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setVisitorPage(prev => Math.max(1, prev - 1))}
-                  disabled={visitorPage === 1}
-                  className="h-7 rounded-full px-3 font-switzer text-[11px]"
-                >
-                  Previous
-                </Button>
-                <span className="font-switzer text-[11px] text-gray-secondary">
-                  Page {visitorPage} of {totalVisitorPages}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() =>
-                    setVisitorPage(prev =>
-                      Math.min(totalVisitorPages, prev + 1)
-                    )
-                  }
-                  disabled={visitorPage === totalVisitorPages}
-                  className="h-7 rounded-full px-3 font-switzer text-[11px]"
-                >
-                  Next
-                </Button>
-              </div>
-            )}
+            <HistoryList
+              key={agent.id + visitorSessions[0]?.updatedAt + stats.total}
+              initial={visitorSessions.slice(0, 5)}
+              total={stats.total}
+              agentId={agent.id}
+              active={selectedConversation?.id}
+              select={handleOpenConversation}
+              remove={setDeletingConversationId}
+            />
           </DashboardSidebarSection>
         )}
 
         {/* Handoff Conversations */}
-        {canEdit && handoffConversations.length > 0 && (
+        {canEdit && !showAskHistory && handoffConversations.length > 0 && (
           <DashboardSidebarSection title="Handoff Conversations">
             {handoffConversations.map(session => {
               const label = getConversationPreview(
@@ -434,40 +308,33 @@ export function AgentChatWithLayout({
           </DashboardSidebarSection>
         )}
 
-        {/* Conversations */}
-        <DashboardSidebarSection
-          title="My Chat History"
-          action={
-            <button
-              onClick={handleNewChat}
-              data-mobile-menu-close="true"
-              className="flex size-5 items-center justify-center rounded text-xs text-[#6f7f80] transition-colors hover:text-[#222f30] dark:hover:text-[#f5f8f7]"
-              aria-label="New conversation"
-            >
-              +
-            </button>
-          }
-        >
-          {ownerSessions.slice(0, 10).map(session => (
-            <DashboardSidebarItem
-              key={session.id}
-              active={activeSessionId === session.id}
-              onClick={() => handleSelectSession(session.id)}
-            >
-              <div className="truncate">
-                {getConversationPreview(
-                  session.messages,
-                  session.summary,
-                  'Untitled conversation'
-                )}
-              </div>
-            </DashboardSidebarItem>
-          ))}
-        </DashboardSidebarSection>
+        {(!canEdit || showAskHistory) && (
+          <DashboardSidebarSection
+            title="My Chat History"
+            action={
+              <button
+                onClick={handleNewChat}
+                data-mobile-menu-close="true"
+                className="flex size-5 items-center justify-center rounded text-xs text-[#6f7f80] transition-colors hover:text-[#222f30] dark:hover:text-[#f5f8f7]"
+                aria-label="New conversation"
+              >
+                +
+              </button>
+            }
+          >
+            <HistoryList
+              initial={ownerSessions.filter(s => s.messages.length)}
+              agentId={agent.id}
+              active={activeSessionId ?? undefined}
+              select={s => handleSelectSession(s.id)}
+            />
+          </DashboardSidebarSection>
+        )}
       </DashboardSidebar>
     ),
     [
       activeSessionId,
+      showAskHistory,
       agent.id,
       agent.name,
       agentPageShell?.isSidebarOpen,
@@ -478,16 +345,14 @@ export function AgentChatWithLayout({
       handleSelectSession,
       handoffConversations,
       ownerSessions,
-      paginatedVisitorSessions,
+
       refreshingSummaries,
       router,
       searchParams,
       selectedConversation?.id,
       setAgentSidebarOpen,
-      totalVisitorPages,
-      visitorPage,
-      viewMode,
-      visitorSessions.length,
+      stats.total,
+      visitorSessions,
       setDeletingConversationId
     ]
   )
@@ -506,7 +371,11 @@ export function AgentChatWithLayout({
           <div className="h-full overflow-hidden bg-[#f7f7f5] dark:bg-[#222f30]">
             <ConversationView
               conversation={selectedConversation}
-              onClose={() => setSelectedConversation(null)}
+              onClose={() => {
+                setSelectedConversation(null)
+                if (visitorId)
+                  router.replace(`/agents/${agent.id}?tab=overview`)
+              }}
               agentId={agent.id}
               agentName={agent.name}
               canReply={
@@ -521,32 +390,45 @@ export function AgentChatWithLayout({
             />
           </div>
         ) : agentPageShell?.isSidebarOpen && canEdit ? (
-          effectiveViewMode === 'focus' ? (
+          activeTab === 'editor' ? (
             <div className="h-full bg-[#f7f7f5] dark:bg-[#222f30]">
               <AgentFocusView
                 agent={agent}
                 share={share}
                 canEdit={canEdit}
-                onSwitchToAdvanced={() => {
-                  setViewMode('advanced')
-                  router.push(`/agents/${agent.id}?tab=setup`)
+                onSwitchToAdvanced={(tab = 'setup') => {
+                  router.push(`/agents/${agent.id}?tab=${tab}`)
                 }}
               />
             </div>
           ) : (
-            <div className="h-full overflow-y-auto bg-[#f7f7f5] p-4 dark:bg-[#222f30]">
+            <div className="h-full min-w-0 overflow-y-auto bg-[#f7f7f5] p-4 md:p-6 dark:bg-[#222f30]">
               <AgentDashboardTabs
+                newChat={handleNewChat}
                 agent={agent}
                 share={share}
                 canEdit={canEdit}
-                defaultTab={activeTab || 'setup'}
+                ask={
+                  <AgentAskChat
+                    key={newThread}
+                    agent={agent}
+                    ownerId={ownerId}
+                    ownerSessions={ownerSessions}
+                  />
+                }
+                onOpenConversation={handleOpenConversation}
+                defaultTab={activeTab || 'overview'}
                 onSwitchToFocus={() => {
-                  setViewMode('focus')
-                  router.push(`/agents/${agent.id}`)
+                  router.push(`/agents/${agent.id}?tab=editor`)
                 }}
               />
             </div>
           )
+        ) : canEdit && agentPageShell && (activeTab || wantsEditor) ? (
+          // Wait for the shell before exposing controls that would be remounted.
+          <div role="status" className="p-6 text-sm text-muted-foreground">
+            Loading agent…
+          </div>
         ) : canEdit ? (
           <AgentAskChat
             agent={agent}
@@ -613,5 +495,127 @@ export function AgentChatWithLayout({
         </AlertDialogContent>
       </AlertDialog>
     </>
+  )
+}
+
+function groupDate(value: string) {
+  const date = new Date(value),
+    now = new Date()
+  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
+  const age = (day(now) - day(date)) / 86400000
+  return age <= 0
+    ? 'Today'
+    : age === 1
+      ? 'Yesterday'
+      : age < 7
+        ? 'Previous 7 days'
+        : age < 30
+          ? 'Previous 30 days'
+          : date.toLocaleDateString(undefined, {
+              month: 'long',
+              year: 'numeric'
+            })
+}
+
+function HistoryList({
+  initial,
+  total,
+  agentId,
+  active,
+  select,
+  remove
+}: {
+  initial: VibeAgentConversation[]
+  total?: number
+  agentId: string
+  active?: string
+  select: (s: VibeAgentConversation) => void
+  remove?: (id: string) => void
+}) {
+  const [more, setMore] = React.useState<VibeAgentConversation[]>([])
+  const [page, setPage] = React.useState(0)
+  const [loaded, setLoaded] = React.useState(0)
+  const end = React.useRef<HTMLButtonElement>(null)
+  const { data, loading, failed, refresh } =
+    useDirectoryPage<VibeAgentConversation>(
+      page
+        ? `/api/agents/${agentId}/conversations?view=visitors&page=${page}`
+        : null
+    )
+  React.useEffect(() => {
+    if (!data) return
+    setMore(prev => [...prev, ...data.items])
+    setLoaded(page)
+  }, [data, page])
+  const hasMore = !!total && (loaded + 1) * 5 < (data?.total ?? total)
+  React.useEffect(() => {
+    if (!end.current || !hasMore || page !== loaded) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setPage(loaded + 1)
+    })
+    observer.observe(end.current)
+    return () => observer.disconnect()
+  }, [hasMore, page, loaded])
+  const rows = Array.from(
+    new Map([...initial, ...more].map(s => [s.id, s])).values()
+  )
+  return (
+    <div className="min-w-0 space-y-0.5">
+      {rows.map((session, index) => {
+        const label = getConversationPreview(
+          session.messages,
+          session.summary,
+          'Untitled conversation'
+        )
+        const date = groupDate(session.updatedAt)
+        return (
+          <React.Fragment key={session.id}>
+            {(!index || groupDate(rows[index - 1].updatedAt) !== date) && (
+              <h4 className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+                {date}
+              </h4>
+            )}
+            <div
+              className={
+                'group flex items-center rounded-xl hover:bg-muted ' +
+                (active === session.id ? 'bg-muted' : '')
+              }
+            >
+              <button
+                type="button"
+                className="min-w-0 flex-1 truncate px-2 py-2.5 text-left font-switzer text-sm"
+                title={label}
+                data-mobile-menu-close="true"
+                onClick={() => select(session)}
+              >
+                {label}
+              </button>
+              {session.handedOff && <span className="text-xs">Handoff</span>}
+              {remove && (
+                <button
+                  type="button"
+                  className="p-2 text-muted-foreground hover:text-red-500 focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                  aria-label="Delete conversation"
+                  onClick={() => remove(session.id)}
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              )}
+            </div>
+          </React.Fragment>
+        )
+      })}
+      {hasMore && (
+        <button
+          ref={end}
+          type="button"
+          className="w-full py-2 text-xs text-muted-foreground"
+          disabled={loading}
+          onClick={() => (failed ? refresh() : setPage(loaded + 1))}
+        >
+          {failed ? 'Retry' : loading ? 'Loading…' : 'Load older chats'}
+        </button>
+      )}
+    </div>
   )
 }

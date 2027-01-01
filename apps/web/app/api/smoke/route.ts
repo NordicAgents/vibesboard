@@ -57,7 +57,7 @@ export async function GET(req: Request) {
       {
         id: 'builtin:web_fetch',
         type: 'builtin:web_fetch',
-        name: 'Web Fetch',
+        name: 'Web Search',
         description: 'Fetches web page content from a given URL.'
       }
     ],

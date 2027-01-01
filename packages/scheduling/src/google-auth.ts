@@ -2,8 +2,9 @@ const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const GOOGLE_USERINFO_URL = 'https://www.googleapis.com/oauth2/v2/userinfo'
 
-const SCOPES = [
-  'https://www.googleapis.com/auth/calendar',
+export const SCOPES = [
+  'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+  'https://www.googleapis.com/auth/calendar.events.freebusy',
   'https://www.googleapis.com/auth/calendar.events',
   'https://www.googleapis.com/auth/userinfo.email'
 ]
@@ -130,7 +131,7 @@ export async function getUserEmail(accessToken: string): Promise<string> {
  */
 export async function listCalendars(
   accessToken: string
-): Promise<Array<{ id: string; summary: string; primary: boolean }>> {
+): Promise<Array<{ id: string; summary: string; primary: boolean; timeZone?:string }>> {
   const res = await fetch(
     'https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=writer',
     { headers: { Authorization: `Bearer ${accessToken}` } }
@@ -144,6 +145,6 @@ export async function listCalendars(
   return (data.items ?? []).map((cal: any) => ({
     id: cal.id,
     summary: cal.summary,
-    primary: cal.primary === true
+    primary: cal.primary === true, timeZone:cal.timeZone
   }))
 }

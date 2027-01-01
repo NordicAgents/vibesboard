@@ -82,6 +82,7 @@ export async function POST(
   }
 
   try {
+    await setFileStatus(fileRecord.id, 'processing', { error: null })
     const result = await ingestFileForAgent({
       tenantId: agent.tenantId,
       agentId: id,

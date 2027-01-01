@@ -65,7 +65,9 @@ export async function POST(
   // attacker can brute-force the gate password and the ~1e9 invite-code space
   // at full speed. Keyed per-session, per-address, and per-agent so a single
   // rotating input can't evade all three.
-  const externalId = await ensureExternalSessionId({ crossOrigin: isEmbed })
+  const externalId = await ensureExternalSessionId(agentId, {
+    crossOrigin: isEmbed
+  })
   const salt = getRateLimitSalt()
   const windowMs = positiveIntegerEnv(
     'VERIFY_ACCESS_RATE_LIMIT_WINDOW_MS',

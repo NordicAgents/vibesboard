@@ -3,6 +3,7 @@ import { headers, cookies } from 'next/headers'
 import { requireAuth, requireTenantAdmin } from '@/lib/auth/route-handler'
 import { getActiveTenant } from '@/lib/tenant-context'
 import {
+  SCOPES,
   exchangeCode,
   getUserEmail,
   listCalendars
@@ -206,11 +207,7 @@ export async function GET(req: Request) {
       refreshToken: tokens.refreshToken,
       tokenExpiresAt: tokens.expiresAt,
       email,
-      scopes: [
-        'https://www.googleapis.com/auth/calendar',
-        'https://www.googleapis.com/auth/calendar.events',
-        'https://www.googleapis.com/auth/userinfo.email'
-      ],
+      scopes: SCOPES,
       connectedBy: authResult.user.id
     })
 

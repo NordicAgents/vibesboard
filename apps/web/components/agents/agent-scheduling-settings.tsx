@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import type { AgentSchedulingConfig } from '@vibesboard/contracts'
 import {
   Card,
@@ -63,19 +64,23 @@ export function AgentSchedulingSettings({
   tenantId,
   section = 'all'
 }: Props) {
-  const current = config ?? DEFAULT_CONFIG
+  const saved = config ?? DEFAULT_CONFIG
+  const search = useSearchParams()
+  const [problem, setProblem] = useState('')
   const [connections, setConnections] = useState<CalendarConnectionSummary[]>(
     []
   )
   const [loadingConnections, setLoadingConnections] = useState(true)
-  const currentRef = useRef(current)
-  const onChangeRef = useRef(onChange)
-
-  useEffect(() => {
-    currentRef.current = current
-    onChangeRef.current = onChange
-  }, [current, onChange])
-
+  const activeConnections = connections.filter(c => c.status === 'active')
+  const current =
+    !saved.calendarConnectionId && activeConnections.length === 1
+      ? { ...saved, calendarConnectionId: activeConnections[0].id }
+      : saved
+  const invalidHours =
+    !current.availableHours.start ||
+    !current.availableHours.end ||
+    current.availableHours.start >= current.availableHours.end ||
+    !current.availableDays.length
   useEffect(() => {
     const controller = new AbortController()
     async function load() {
@@ -83,24 +88,13 @@ export function AgentSchedulingSettings({
         const res = await fetch('/api/scheduling/connections', {
           signal: controller.signal
         })
-        if (!res.ok) return
+        if (!res.ok) throw new Error()
         const data = await res.json()
         const conns: CalendarConnectionSummary[] = data.connections ?? []
         setConnections(conns)
-
-        // Auto-select if none selected or if selected ID doesn't match any active connection
-        const active = conns.filter(c => c.status === 'active')
-        const selectedIsValid = active.some(
-          c => c.id === currentRef.current.calendarConnectionId
-        )
-        if (active.length > 0 && !selectedIsValid) {
-          onChangeRef.current({
-            ...currentRef.current,
-            calendarConnectionId: active[0].id
-          })
-        }
       } catch {
-        // ignore
+        if (!controller.signal.aborted)
+          setProblem('Could not load calendars. Refresh the page to retry.')
       } finally {
         setLoadingConnections(false)
       }
@@ -121,37 +115,74 @@ export function AgentSchedulingSettings({
   }
 
   const handleConnect = () => {
-    const returnTo = `${window.location.pathname}${window.location.search}`
+    const query = new URLSearchParams(window.location.search)
+    query.set('tab', 'actions')
+    query.set('capability', 'scheduling')
+    query.delete('scheduling_error')
+    query.delete('scheduling_connected')
+    const returnTo = window.location.pathname + '?' + query
     window.location.href = buildGoogleCalendarAuthPath(returnTo)
   }
 
   const handleDisconnect = async (connectionId: string) => {
     try {
-      await fetch(`/api/scheduling/connections/${connectionId}`, {
-        method: 'DELETE'
-      })
+      if (
+        !window.confirm(
+          'Disconnect this calendar from the workspace? Other agents may use it.'
+        )
+      )
+        return
+      const response = await fetch(
+        `/api/scheduling/connections/${connectionId}`,
+        {
+          method: 'DELETE'
+        }
+      )
+      if (!response.ok) throw new Error()
       setConnections(prev => prev.filter(c => c.id !== connectionId))
       if (current.calendarConnectionId === connectionId) {
         update({ calendarConnectionId: null, enabled: false })
       }
     } catch {
-      // ignore
+      setProblem('Could not disconnect the calendar. Try again.')
     }
   }
 
-  const activeConnections = connections.filter(c => c.status === 'active')
+  const selectedActive = activeConnections.some(
+    c => c.id === current.calendarConnectionId
+  )
   const showSource = section !== 'behavior'
   const showBehavior = section !== 'source'
 
   return (
     <div className="space-y-5 pb-8">
+      {search.has('scheduling_error') && (
+        <p role="alert" className="text-sm text-red-600">
+          Google Calendar did not connect. Try again and allow calendar access.
+        </p>
+      )}
+      {search.get('scheduling_connected') === 'true' &&
+        activeConnections.length > 0 &&
+        !current.enabled && (
+          <p role="status" className="text-sm font-medium">
+            Calendar connected. Accept appointments below to start taking
+            appointments.
+          </p>
+        )}
+      {problem && (
+        <p role="alert" className="text-sm text-red-600">
+          {problem}
+        </p>
+      )}
       {showSource && (
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">Scheduling Calendar</CardTitle>
+            <CardTitle className="text-base">
+              1. Connect Google Calendar
+            </CardTitle>
             <CardDescription>
-              Connect one Google Calendar for appointments and meetings. This is
-              separate from room booking calendars.
+              Choose where new appointments should appear. Busy times are
+              blocked automatically.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -181,6 +212,7 @@ export function AgentSchedulingSettings({
                     <div className="flex items-center gap-2">
                       {conn.status === 'active' && (
                         <input
+                          aria-label={conn.name}
                           type="radio"
                           name="calendar-connection"
                           checked={current.calendarConnectionId === conn.id}
@@ -188,10 +220,10 @@ export function AgentSchedulingSettings({
                             update({ calendarConnectionId: conn.id })
                           }
                           disabled={disabled}
-                          className="accent-primary"
                         />
                       )}
                       <button
+                        aria-label={'Disconnect ' + conn.name}
                         onClick={() => handleDisconnect(conn.id)}
                         disabled={disabled}
                         className="rounded-md p-1 text-muted-foreground transition-colors hover:text-destructive"
@@ -202,6 +234,13 @@ export function AgentSchedulingSettings({
                   </div>
                 ))}
 
+                {!loadingConnections &&
+                  current.calendarConnectionId &&
+                  !selectedActive && (
+                    <p role="alert" className="text-sm text-red-600">
+                      Choose an active calendar or reconnect Google Calendar.
+                    </p>
+                  )}
                 <Button
                   variant="outline"
                   size="sm"
@@ -210,7 +249,9 @@ export function AgentSchedulingSettings({
                   className="w-full"
                 >
                   <Plus className="mr-1.5 size-3.5" />
-                  Connect Google Calendar
+                  {activeConnections.length
+                    ? 'Connect another calendar'
+                    : 'Connect Google Calendar'}
                 </Button>
               </>
             )}
@@ -218,43 +259,46 @@ export function AgentSchedulingSettings({
         </Card>
       )}
 
-      {showBehavior && (
+      {showBehavior && (activeConnections.length > 0 || current.enabled) && (
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">Scheduling Rules</CardTitle>
+            <CardTitle className="text-base">
+              2. Set your availability
+            </CardTitle>
             <CardDescription>
-              Set how the agent offers appointment slots after you choose the
-              scheduling calendar.
+              Start with 30-minute meetings on weekdays, or adjust the schedule
+              below.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between rounded-md border p-3">
               <div>
-                <p className="text-sm font-medium">Enable scheduling</p>
+                <p className="text-sm font-medium">Accept appointments</p>
                 <p className="text-xs text-muted-foreground">
-                  {activeConnections.length === 0 ||
-                  !current.calendarConnectionId
+                  {!selectedActive
                     ? 'Scheduling needs a calendar connection before it can be enabled.'
                     : 'Agent can check appointment availability and book meetings.'}
                 </p>
               </div>
               <Switch
+                aria-label="Accept appointments"
                 checked={current.enabled}
-                disabled={
-                  disabled ||
-                  activeConnections.length === 0 ||
-                  !current.calendarConnectionId
-                }
+                disabled={disabled || (!selectedActive && !current.enabled)}
                 onCheckedChange={enabled => update({ enabled })}
               />
             </div>
 
             {current.enabled && (
               <>
+                {invalidHours && (
+                  <p role="alert" className="text-sm text-red-600">
+                    Choose at least one day and an end time after the start.
+                  </p>
+                )}
                 {/* Default Duration */}
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-muted-foreground">
-                    Default Meeting Duration
+                    Meeting length
                   </label>
                   <select
                     value={current.defaultDurationMinutes}
@@ -274,38 +318,30 @@ export function AgentSchedulingSettings({
                   </select>
                 </div>
 
-                {/* Buffer Time */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-muted-foreground">
-                    Buffer Between Meetings
-                  </label>
-                  <select
-                    value={current.bufferMinutes}
-                    onChange={e =>
-                      update({ bufferMinutes: Number(e.target.value) })
-                    }
-                    disabled={disabled}
-                    className="h-9 w-full rounded-md border bg-background px-3 text-sm"
-                  >
-                    {BUFFER_OPTIONS.map(b => (
-                      <option key={b} value={b}>
-                        {b === 0 ? 'No buffer' : `${b} minutes`}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
                 {/* Timezone */}
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-muted-foreground">
                     Timezone
                   </label>
-                  <Input
+                  <select
+                    aria-label="Timezone"
+                    className="h-10 w-full rounded-md border bg-background px-3 text-sm"
                     value={current.timezone}
                     onChange={e => update({ timezone: e.target.value })}
-                    placeholder="e.g. America/New_York"
                     disabled={disabled}
-                  />
+                  >
+                    {Array.from(
+                      new Set([
+                        current.timezone,
+                        'UTC',
+                        ...Intl.supportedValuesOf('timeZone')
+                      ])
+                    ).map(zone => (
+                      <option key={zone} value={zone}>
+                        {zone.replaceAll('_', ' ')}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 {/* Available Hours */}
@@ -356,6 +392,7 @@ export function AgentSchedulingSettings({
                       <button
                         key={value}
                         type="button"
+                        aria-pressed={current.availableDays.includes(value)}
                         onClick={() => !disabled && toggleDay(value)}
                         disabled={disabled}
                         className={`rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
@@ -370,42 +407,69 @@ export function AgentSchedulingSettings({
                   </div>
                 </div>
 
-                {/* Meeting Title Template */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-muted-foreground">
-                    Meeting Title Template
-                  </label>
-                  <Input
-                    value={current.meetingTitleTemplate}
-                    onChange={e =>
-                      update({ meetingTitleTemplate: e.target.value })
-                    }
-                    placeholder="Meeting with {{name}}"
-                    disabled={disabled}
-                  />
-                  <p className="text-[10px] text-muted-foreground">
-                    Use {'{{name}}'} for the attendee&apos;s name
-                  </p>
-                </div>
+                <details className="space-y-4 border-t border-border pt-3">
+                  <summary className="cursor-pointer text-sm font-medium">
+                    Advanced settings
+                  </summary>
+                  {/* Buffer Time */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-muted-foreground">
+                      Time between meetings
+                    </label>
+                    <select
+                      value={current.bufferMinutes}
+                      onChange={e =>
+                        update({ bufferMinutes: Number(e.target.value) })
+                      }
+                      disabled={disabled}
+                      className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                    >
+                      {BUFFER_OPTIONS.map(b => (
+                        <option key={b} value={b}>
+                          {b === 0 ? 'No buffer' : `${b} minutes`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-                {/* Google Meet Link Toggle */}
-                <div className="flex items-center justify-between rounded-md border p-3">
-                  <div>
-                    <p className="text-sm font-medium">
-                      Create Google Meet link
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Auto-generate a video meeting link for each booking
+                  {/* Meeting Title Template */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-muted-foreground">
+                      Meeting Title Template
+                    </label>
+                    <Input
+                      value={current.meetingTitleTemplate}
+                      onChange={e =>
+                        update({ meetingTitleTemplate: e.target.value })
+                      }
+                      placeholder="Meeting with {{name}}"
+                      disabled={disabled}
+                    />
+                    <p className="text-[10px] text-muted-foreground">
+                      Use {'{{name}}'} for the attendee&apos;s name
                     </p>
                   </div>
-                  <Switch
-                    checked={current.createMeetLink}
-                    disabled={disabled}
-                    onCheckedChange={createMeetLink =>
-                      update({ createMeetLink })
-                    }
-                  />
-                </div>
+
+                  {/* Google Meet Link Toggle */}
+                  <div className="flex items-center justify-between rounded-md border p-3">
+                    <div>
+                      <p className="text-sm font-medium">
+                        Create Google Meet link
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Auto-generate a video meeting link for each booking
+                      </p>
+                    </div>
+                    <Switch
+                      aria-label="Create Google Meet link"
+                      checked={current.createMeetLink}
+                      disabled={disabled}
+                      onCheckedChange={createMeetLink =>
+                        update({ createMeetLink })
+                      }
+                    />
+                  </div>
+                </details>
               </>
             )}
           </CardContent>

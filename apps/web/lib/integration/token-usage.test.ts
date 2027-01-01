@@ -7,7 +7,7 @@
  */
 import { describe, it, expect } from 'vitest'
 
-const BASE_URL = process.env.BASE_URL ?? 'http://localhost:3000'
+const BASE_URL = process.env.TEST_BASE_URL || 'http://localhost:3000'
 const AUTH_COOKIE = process.env.TEST_AUTH_COOKIE ?? ''
 const TEST_TENANT_ID = process.env.TEST_TENANT_ID ?? ''
 const TEST_AGENT_ID = process.env.TEST_AGENT_ID ?? ''
@@ -40,7 +40,8 @@ describe.skipIf(!canRunIntegration)('admin usage API response shape', () => {
     )
     const data = await res.json()
 
-    if (!data.rollup) return
+    expect(res.status).toBe(200)
+    expect(data.rollup.byUser).toBeDefined()
 
     expect(typeof data.rollup.totalMessages).toBe('number')
     expect(typeof data.rollup.totalInputTokens).toBe('number')
@@ -79,7 +80,11 @@ describe.skipIf(!canRunIntegration || !TEST_AGENT_ID)(
         `${BASE_URL}/api/agents/${TEST_AGENT_ID}/chat`,
         {
           method: 'POST',
-          headers: { Cookie: AUTH_COOKIE, 'Content-Type': 'application/json' },
+          headers: {
+            Origin: BASE_URL,
+            Cookie: AUTH_COOKIE,
+            'Content-Type': 'application/json'
+          },
           body: JSON.stringify({
             messages: [{ role: 'user', content: 'Say exactly: TOKEN_TEST_OK' }]
           }),
@@ -111,7 +116,9 @@ describe.skipIf(!canRunIntegration || !TEST_AGENT_ID)(
       const usage = await usageRes.json()
 
       expect(usage.rollup).toBeTruthy()
-      expect(usage.rollup.totalMessages > 0).toBeTruthy()
+      expect(usage.rollup.totalMessages).toBeGreaterThan(0)
+      expect(usage.rollup.totalInputTokens).toBeGreaterThan(0)
+      expect(usage.rollup.totalOutputTokens).toBeGreaterThan(0)
     })
   }
 )

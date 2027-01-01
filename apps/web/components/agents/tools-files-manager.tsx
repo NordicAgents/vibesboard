@@ -23,7 +23,7 @@ import {
   IconPlus
 } from '@/components/ui/icons'
 import { cn } from '@vibesboard/utils'
-import { deleteAgentFile, fetchAgentFileKeys } from '@/lib/agent-files-client'
+import { deleteAgentFile, indexAgentFile } from '@/lib/agent-files-client'
 import { getApiErrorMessage } from '@/lib/api-error'
 import { MAX_FILE_UPLOAD_BYTES } from '@/lib/file-upload'
 
@@ -31,8 +31,7 @@ interface ToolsFilesManagerProps {
   agent: VibeAgent
   onUpdate?: () => void
   canEdit: boolean
-  sourceUrls?: string[]
-  onSourceUrlsChange?: (urls: string[]) => void
+  chatUrl?: string
 }
 
 interface FileUploadProgress {
@@ -46,15 +45,16 @@ export function ToolsFilesManager({
   agent,
   onUpdate,
   canEdit,
-  sourceUrls,
-  onSourceUrlsChange
+  chatUrl
 }: ToolsFilesManagerProps) {
   const router = useRouter()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  const [links, setLinks] = useState<string[]>(agent.sourceUrls ?? [])
+  const [url, setUrl] = useState('')
+  const [linkError, setLinkError] = useState('')
   const toggles = deriveToolToggles(agent.tools)
   const [useWeb, setUseWeb] = useState(toggles.useWeb)
-  const [fileSearchEnabled, setFileSearchEnabled] = useState(toggles.fileSearch)
   const [fileKeys, setFileKeys] = useState<string[]>(agent.fileKeys)
   const [uploadProgress, setUploadProgress] = useState<FileUploadProgress[]>([])
   const [isSaving, setIsSaving] = useState(false)
@@ -63,46 +63,92 @@ export function ToolsFilesManager({
   const [hasStaleEmbeddings, setHasStaleEmbeddings] = useState(false)
   const [isReembedding, setIsReembedding] = useState(false)
 
+  type FileState = { status: string; processingError?: string | null }
+  const [states, setStates] = useState<Record<string, FileState>>({})
+  const [local, setLocal] = useState<Record<string, FileState>>({})
   const refreshFileKeys = useCallback(async () => {
-    const keys = await fetchAgentFileKeys(agent.id)
-    setFileKeys(keys)
-    return keys
+    const response = await fetch(`/api/agents/${agent.id}/files?limit=1000`)
+    if (!response.ok) throw new Error('Failed to load files')
+    const {
+      files,
+      currentEmbeddingProvider
+    }: {
+      files: (FileState & {
+        fileKey: string
+        embeddingProvider: string | null
+      })[]
+      currentEmbeddingProvider: string | null
+    } = await response.json()
+    setStates(Object.fromEntries(files.map(f => [f.fileKey, f])))
+    setFileKeys([...new Set(files.map(f => f.fileKey))])
+    setHasStaleEmbeddings(
+      Boolean(
+        currentEmbeddingProvider &&
+        files.some(
+          f =>
+            f.status === 'indexed' &&
+            f.embeddingProvider &&
+            f.embeddingProvider !== currentEmbeddingProvider
+        )
+      )
+    )
   }, [agent.id])
 
-  // The files table is authoritative. agent.fileKeys is retained for runtime
-  // compatibility, but it can be stale after a failed or interrupted request.
   useEffect(() => {
-    void refreshFileKeys().catch(error => {
-      console.error('[ToolsFilesManager] Failed to refresh files:', error)
-    })
-  }, [refreshFileKeys])
+    if (isIndexing) return
+    const refresh = () =>
+      void refreshFileKeys().catch(() =>
+        toast.error('Could not refresh file status')
+      )
+    refresh()
+  }, [refreshFileKeys, isIndexing])
 
-  // Detect stale embeddings. The provider comparison happens server-side —
-  // it has to honor an `embed` task assignment and the platform fallback, and
-  // re-deriving that here from the default config got it wrong both ways.
+  const processing = Object.values(states).some(f => f.status === 'processing')
   useEffect(() => {
-    if (!fileKeys.length) return
-    fetch(`/api/agents/${agent.id}/files`)
-      .then(r => r.json())
-      .catch(() => null)
-      .then(filesData => {
-        const currentProvider: string | null =
-          filesData?.currentEmbeddingProvider ?? null
-        // null means the server couldn't resolve one; don't guess.
-        if (!currentProvider) return
-        const indexedFiles: Array<{
-          status: string
-          embeddingProvider: string | null
-        }> = filesData?.files?.filter((f: any) => f.status === 'indexed') ?? []
-        if (!indexedFiles.length) return
-        const stale = indexedFiles.some(
-          f =>
-            f.embeddingProvider !== null &&
-            f.embeddingProvider !== currentProvider
+    if (!processing || isIndexing) return
+    const timer = setTimeout(() => void refreshFileKeys().catch(() => {}), 3000)
+    return () => clearTimeout(timer)
+  }, [states, processing, isIndexing, refreshFileKeys])
+
+  const indexFile = useCallback(
+    async (key: string, file?: File) => {
+      const update = (status: string, processingError?: string) =>
+        setLocal(prev => ({ ...prev, [key]: { status, processingError } }))
+      update('processing')
+      try {
+        await indexAgentFile(
+          agent.id,
+          {
+            fileKey: key,
+            fileName: file?.name,
+            mimeType: file?.type || undefined,
+            fileSize: file?.size
+          },
+          () => update('retrying')
         )
-        setHasStaleEmbeddings(stale)
-      })
-  }, [agent.id, fileKeys])
+        update('indexed')
+      } catch (error) {
+        update(
+          'failed',
+          error instanceof Error ? error.message : 'Indexing failed'
+        )
+        throw error
+      }
+    },
+    [agent.id]
+  )
+
+  const retryFile = async (key: string) => {
+    setIsIndexing(true)
+    try {
+      await indexFile(key)
+      toast.success('File ready')
+    } catch {
+      toast.error('Couldn’t prepare this file. See the file for details.')
+    } finally {
+      setIsIndexing(false)
+    }
+  }
 
   const handleReembed = async () => {
     setIsReembedding(true)
@@ -113,7 +159,8 @@ export function ToolsFilesManager({
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'Re-embed failed')
       toast.success(data.message)
-      setHasStaleEmbeddings(false)
+      setLocal({})
+      await refreshFileKeys()
     } catch (err: any) {
       toast.error(err.message ?? 'Re-embed failed')
     } finally {
@@ -165,7 +212,7 @@ export function ToolsFilesManager({
 
         router.refresh()
         onUpdate?.()
-        toast.success('Agent updated successfully')
+        if (!payload.fileKeys) toast.success('Saved')
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'Update failed')
         throw error
@@ -176,16 +223,51 @@ export function ToolsFilesManager({
     [agent.id, canEdit, onUpdate, router]
   )
 
-  const handleSaveTools = async () => {
+  const saveLinks = async (next: string[]) => {
     try {
-      const tools = buildToolsPayload({
-        useWeb,
-        fileSearch: fileSearchEnabled
-      })
-
-      await updateAgent({ tools })
+      await updateAgent({ sourceUrls: next })
+      setLinks(next)
+      setLinkError('')
+      return true
     } catch {
-      // Error already handled in updateAgent
+      return false
+    }
+  }
+  const addLink = async (e: React.FormEvent) => {
+    e.preventDefault()
+    let link: URL
+    try {
+      const input = url.trim()
+      link = new URL(input.includes('://') ? input : 'https://' + input)
+      if (
+        !['https:', 'http:'].includes(link.protocol) ||
+        !link.hostname.includes('.') ||
+        link.username ||
+        link.password
+      )
+        throw Error()
+    } catch {
+      setLinkError('Enter a public website address, such as example.com/help.')
+      return
+    }
+    if (links.some(l => l === link.href || l === url.trim())) {
+      setLinkError('This page is already listed.')
+      return
+    }
+    if (await saveLinks([...links, link.href])) setUrl('')
+  }
+
+  const toggleWeb = async (next: boolean) => {
+    setUseWeb(next)
+    try {
+      await updateAgent({
+        tools: [
+          ...agent.tools.filter(t => t.type.startsWith('action:')),
+          ...buildToolsPayload({ useWeb: next, fileSearch: toggles.fileSearch })
+        ]
+      })
+    } catch {
+      setUseWeb(!next)
     }
   }
 
@@ -307,27 +389,10 @@ export function ToolsFilesManager({
             `${successfulUploads.length} file${successfulUploads.length > 1 ? 's' : ''} uploaded successfully`
           )
 
-          // Trigger ingestion for RAG search (fire and forget).
+          // Prepare uploads for automatic search.
           setIsIndexing(true)
           const ingestionResults = await Promise.allSettled(
-            successfulUploads.map(async ({ path, file }) => {
-              const res = await fetch(`/api/agents/${agent.id}/files/ingest`, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                  fileKey: path,
-                  fileName: file.name,
-                  mimeType: file.type || undefined,
-                  fileSize: file.size
-                })
-              })
-              if (!res.ok) {
-                const payload = await res.json().catch(() => ({}))
-                throw new Error(payload.error ?? 'Ingestion failed')
-              }
-            })
+            successfulUploads.map(({ path, file }) => indexFile(path, file))
           )
           const ingested = ingestionResults.filter(
             r => r.status === 'fulfilled'
@@ -336,13 +401,11 @@ export function ToolsFilesManager({
             r => r.status === 'rejected'
           ).length
           if (ingested > 0) {
-            toast.success(
-              `Indexed ${ingested} file${ingested > 1 ? 's' : ''} for search`
-            )
+            toast.success(`${ingested} file${ingested > 1 ? 's' : ''} ready`)
           }
           if (failedIngest > 0) {
             toast.error(
-              `${failedIngest} file${failedIngest > 1 ? 's' : ''} failed to index`
+              `${failedIngest} file${failedIngest > 1 ? 's' : ''} could not be prepared`
             )
           }
           setIsIndexing(false)
@@ -362,7 +425,7 @@ export function ToolsFilesManager({
         setTimeout(() => setUploadProgress([]), 3000)
       }
     },
-    [agent.id, canEdit, fileKeys, updateAgent]
+    [agent.id, canEdit, fileKeys, updateAgent, indexFile]
   )
 
   const handleFileDelete = async (path: string) => {
@@ -436,186 +499,68 @@ export function ToolsFilesManager({
       e.preventDefault()
       setIsDragging(false)
 
-      if (!canEdit) {
-        return
-      }
+      if (!canEdit || isSaving || isIndexing) return
 
       const files = e.dataTransfer.files
       if (files.length > 0) {
         handleFileUpload(files)
       }
     },
-    [handleFileUpload, canEdit]
+    [handleFileUpload, canEdit, isSaving, isIndexing]
   )
 
   return (
     <Card>
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base">Tools & Files</CardTitle>
+      <CardHeader className="space-y-2 pb-4">
+        <div className="flex items-center justify-between gap-3">
+          <CardTitle className="text-lg">Agent knowledge</CardTitle>
+          {chatUrl && (
+            <Button asChild size="sm" variant="outline">
+              <a href={chatUrl} target="_blank" rel="noopener noreferrer">
+                Try chat ↗
+              </a>
+            </Button>
+          )}
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {canEdit
+            ? 'Add files or web pages your agent can use in replies. Changes save automatically.'
+            : 'Only the owner or a workspace admin can change these sources.'}
+        </p>
       </CardHeader>
       <CardContent className="space-y-6">
-        {!canEdit && (
-          <p className="text-xs text-muted-foreground">
-            Read-only. Ask a tenant admin (or the agent owner) to update tools
-            and files.
-          </p>
-        )}
-        {/* Tools Section */}
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium">Tools</p>
-              <p className="text-xs text-muted-foreground">
-                Control whether the agent can reach the web or search uploaded
-                files.
-              </p>
-            </div>
-            <Button
-              size="sm"
-              onClick={handleSaveTools}
-              disabled={isSaving || isIndexing || !canEdit}
-            >
-              {isSaving
-                ? 'Saving...'
-                : isIndexing
-                  ? 'Indexing...'
-                  : 'Save Tools'}
-            </Button>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-medium">Files</h3>
+            {canEdit && (
+              <Button
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isSaving || isIndexing}
+              >
+                <IconUpload className="mr-2 size-4" />
+                Upload Files
+              </Button>
+            )}
           </div>
-
-          <div className="space-y-2">
-            <div className="space-y-2 rounded-md border bg-muted/50">
-              <div className="flex items-center justify-between p-3">
-                <div className="pr-4">
-                  <p className="text-sm font-medium">Web Fetch</p>
-                  <p className="text-xs text-muted-foreground">
-                    Let the agent fetch content from provided URLs when it needs
-                    extra context.
-                  </p>
-                </div>
-                <Switch
-                  checked={useWeb}
-                  disabled={isSaving || !canEdit}
-                  onCheckedChange={value => setUseWeb(value)}
-                />
-              </div>
-
-              {/* Source URLs — inline under Web Fetch */}
-              {sourceUrls && onSourceUrlsChange && (
-                <div className="border-t px-3 pb-3 pt-2">
-                  <p className="mb-1.5 text-xs font-medium text-muted-foreground">
-                    Source URLs
-                    <span className="ml-1 font-normal">
-                      (pre-fetched into context, max 5)
-                    </span>
-                  </p>
-                  <div className="space-y-1.5">
-                    {sourceUrls.map((url, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-center gap-2 rounded border bg-card px-2 py-1.5"
-                      >
-                        <span className="flex-1 truncate text-xs">{url}</span>
-                        {canEdit && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onSourceUrlsChange(
-                                sourceUrls.filter((_, i) => i !== idx)
-                              )
-                            }
-                            className="shrink-0 text-muted-foreground hover:text-destructive"
-                            disabled={isSaving}
-                          >
-                            <IconX className="size-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                    {sourceUrls.length < 5 && canEdit && (
-                      <form
-                        onSubmit={e => {
-                          e.preventDefault()
-                          const input = e.currentTarget.elements.namedItem(
-                            'toolsSourceUrl'
-                          ) as HTMLInputElement
-                          const value = input?.value?.trim()
-                          if (!value) return
-                          try {
-                            new URL(value)
-                          } catch {
-                            return
-                          }
-                          if (
-                            sourceUrls.includes(value) ||
-                            sourceUrls.length >= 5
-                          )
-                            return
-                          onSourceUrlsChange([...sourceUrls, value])
-                          input.value = ''
-                        }}
-                        className="flex items-center gap-1.5"
-                      >
-                        <Input
-                          name="toolsSourceUrl"
-                          placeholder="https://example.com"
-                          className="h-8 flex-1 text-xs"
-                          disabled={isSaving}
-                        />
-                        <Button
-                          type="submit"
-                          size="sm"
-                          variant="outline"
-                          className="h-8 shrink-0 px-2"
-                          disabled={isSaving}
-                        >
-                          <IconPlus className="size-3.5" />
-                        </Button>
-                      </form>
-                    )}
-                    {sourceUrls.length === 0 && (
-                      <p className="py-1 text-center text-xs text-muted-foreground">
-                        No source URLs. Add URLs to auto-load content into agent
-                        context.
-                      </p>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between rounded-md border bg-muted/50 p-3">
-              <div className="pr-4">
-                <p className="text-sm font-medium">File search</p>
-                <p className="text-xs text-muted-foreground">
-                  Allow the agent to ground responses in the files you upload
-                  here.
-                </p>
-              </div>
+          {agent.retrievalStrategy === 'rag' && (
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm">Use uploaded files in replies</span>
               <Switch
-                checked={fileSearchEnabled}
+                aria-label="Use uploaded files in replies"
+                checked={toggles.fileSearch}
                 disabled={isSaving || !canEdit}
-                onCheckedChange={value => setFileSearchEnabled(value)}
+                onCheckedChange={fileSearch => {
+                  void updateAgent({
+                    tools: [
+                      ...agent.tools.filter(t => t.type.startsWith('action:')),
+                      ...buildToolsPayload({ useWeb, fileSearch })
+                    ]
+                  }).catch(() => undefined)
+                }}
               />
             </div>
-          </div>
-        </div>
-
-        {/* Files Section */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-medium">Reference Files</p>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isSaving || isIndexing || !canEdit}
-            >
-              <IconUpload className="mr-2 size-4" />
-              Upload Files
-            </Button>
-          </div>
-
+          )}
           {/* Hidden file input */}
           <input
             ref={fileInputRef}
@@ -634,29 +579,28 @@ export function ToolsFilesManager({
             accept=".pdf,.txt,.docx,.md,.json,.csv,.png,.jpg,.jpeg,.gif,.webp,.tiff,.tif,.svg,.xlsx,.html,.htm"
           />
 
-          {/* Drag and drop area */}
-          <div
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-            className={cn(
-              'rounded-lg border-2 border-dashed p-6 text-center transition-colors',
-              !canEdit && 'opacity-60',
-              isDragging
-                ? 'border-primary bg-primary/5'
-                : 'border-muted-foreground/25 hover:border-muted-foreground/50'
-            )}
-          >
-            <IconUpload className="mx-auto size-8 text-muted-foreground" />
-            <p className="mt-2 text-sm text-muted-foreground">
-              Drag and drop files here, or click Upload Files
-            </p>
-            {isIndexing && (
-              <p className="mt-2 text-xs text-muted-foreground">
-                Indexing uploads for file search…
+          {canEdit && (
+            <div
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              className={cn(
+                'rounded-lg border-2 border-dashed p-6 text-center transition-colors',
+                !canEdit && 'opacity-60',
+                isDragging
+                  ? 'border-primary bg-primary/5'
+                  : 'border-muted-foreground/25 hover:border-muted-foreground/50'
+              )}
+            >
+              <IconUpload className="mx-auto size-8 text-muted-foreground" />
+              <p className="mt-2 text-sm text-muted-foreground">
+                Drop files here or choose Upload Files
               </p>
-            )}
-          </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                PDF, CSV, Word, Excel, text or images · Up to 10 MB per file
+              </p>
+            </div>
+          )}
 
           {/* Upload progress */}
           {uploadProgress.length > 0 && (
@@ -692,8 +636,8 @@ export function ToolsFilesManager({
           {hasStaleEmbeddings && (
             <div className="flex items-center justify-between gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">
               <span>
-                ⚠ LLM provider changed — file embeddings are stale and may
-                return poor results.
+                ⚠ Your search provider changed. Refresh files to keep answers
+                accurate.
               </span>
               <Button
                 type="button"
@@ -703,61 +647,165 @@ export function ToolsFilesManager({
                 disabled={isReembedding || !canEdit}
                 className="shrink-0 border-amber-500/50 text-amber-700 hover:bg-amber-500/20 dark:text-amber-400"
               >
-                {isReembedding ? 'Re-embedding…' : 'Re-embed files'}
+                {isReembedding ? 'Refreshing…' : 'Refresh files'}
               </Button>
             </div>
           )}
 
-          {fileKeys.length > 0 ? (
+          {fileKeys.length > 0 && (
             <div className="space-y-2">
               <p className="text-xs text-muted-foreground">
                 {fileKeys.length} file{fileKeys.length > 1 ? 's' : ''} uploaded
               </p>
               <ul className="space-y-2">
-                {fileKeys.map(key => (
-                  <li
-                    key={key}
-                    className="flex items-center justify-between gap-3 rounded-md border bg-card p-3 transition-colors hover:bg-accent/50"
-                  >
-                    <div className="flex min-w-0 flex-1 items-center gap-2">
-                      {getFileIcon(getFileName(key))}
-                      <span className="truncate text-sm">
-                        {getFileName(key)}
-                      </span>
-                    </div>
-                    <div className="flex gap-1">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => handleFileDownload(key)}
-                        disabled={isSaving}
-                        title="Download file"
-                      >
-                        <IconDownload className="size-4" />
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => handleFileDelete(key)}
-                        disabled={isSaving || !canEdit}
-                        title="Delete file"
-                        className="text-destructive hover:text-destructive"
-                      >
-                        <IconTrash className="size-4" />
-                      </Button>
-                    </div>
-                  </li>
-                ))}
+                {fileKeys.map(key => {
+                  const state = local[key] ?? states[key]
+                  return (
+                    <li
+                      key={key}
+                      className="flex items-center justify-between gap-3 rounded-md border bg-card p-3 transition-colors hover:bg-accent/50"
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                        {getFileIcon(getFileName(key))}
+                        <div className="min-w-0">
+                          <p
+                            className="truncate text-sm"
+                            title={getFileName(key)}
+                          >
+                            {getFileName(key)}
+                          </p>
+                          <p
+                            aria-live="polite"
+                            className={cn(
+                              'text-xs break-words text-muted-foreground',
+                              state?.status === 'failed' && 'text-destructive'
+                            )}
+                          >
+                            {state?.status === 'failed'
+                              ? `Couldn’t prepare this file. ${state.processingError || 'Please retry.'}`
+                              : state?.status === 'indexed'
+                                ? 'Ready'
+                                : state?.status === 'retrying'
+                                  ? 'Retrying automatically…'
+                                  : state?.status === 'processing'
+                                    ? 'Preparing…'
+                                    : 'Waiting…'}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex gap-1">
+                        {state?.status === 'failed' && canEdit && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={isIndexing || isSaving}
+                            onClick={() => retryFile(key)}
+                          >
+                            Retry
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => handleFileDownload(key)}
+                          disabled={isSaving}
+                          title="Download file"
+                        >
+                          <IconDownload className="size-4" />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => handleFileDelete(key)}
+                          disabled={isSaving || isIndexing || !canEdit}
+                          title="Delete file"
+                          className="text-destructive hover:text-destructive"
+                        >
+                          <IconTrash className="size-4" />
+                        </Button>
+                      </div>
+                    </li>
+                  )
+                })}
               </ul>
             </div>
-          ) : (
-            <p className="py-4 text-center text-xs text-muted-foreground">
-              No files uploaded yet. Upload documents to help your agent provide
-              better responses.
+          )}
+        </div>
+        <section className="space-y-3 border-t pt-5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-medium">Web pages</h3>
+            <span className="text-xs text-muted-foreground">
+              {links.length} of 5
+            </span>
+          </div>
+          {links.map((link, i) => (
+            <div
+              key={link}
+              className="flex items-center gap-2 rounded-md border p-2 text-sm"
+            >
+              <span className="flex-1 truncate" title={link}>
+                {link}
+              </span>
+              {canEdit && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={'Remove ' + link}
+                  disabled={isSaving}
+                  onClick={() =>
+                    void saveLinks(links.filter((_, idx) => idx !== i))
+                  }
+                >
+                  <IconX className="size-4" />
+                </Button>
+              )}
+            </div>
+          ))}
+          {canEdit && links.length < 5 && (
+            <form onSubmit={addLink} className="flex gap-2">
+              <Input
+                aria-label="Web page address"
+                placeholder="example.com/help"
+                value={url}
+                onChange={e => {
+                  setUrl(e.target.value)
+                  setLinkError('')
+                }}
+                disabled={isSaving}
+                className="min-w-0 flex-1"
+              />
+              <Button
+                type="submit"
+                variant="outline"
+                disabled={!url.trim() || isSaving}
+              >
+                <IconPlus className="mr-1 size-4" />
+                Add link
+              </Button>
+            </form>
+          )}
+          {linkError && (
+            <p role="alert" className="text-sm text-destructive">
+              {linkError}
             </p>
           )}
+        </section>
+        <div className="flex items-center justify-between gap-4 border-t pt-5">
+          <div>
+            <p className="text-sm font-medium">Web Search</p>
+            <p className="text-xs text-muted-foreground">
+              Also read links visitors send in chat.
+            </p>
+          </div>
+          <Switch
+            aria-label="Web Search"
+            checked={useWeb}
+            disabled={isSaving || !canEdit}
+            onCheckedChange={toggleWeb}
+          />
         </div>
       </CardContent>
     </Card>

@@ -7,6 +7,7 @@ import {
 import { BUILTIN_AGENT_TOOLS } from '@vibesboard/agents/constants'
 
 export interface ToolExecutionContext {
+  visitor?: { externalId: string; conversationId: string }
   fileContext?: string | null
 }
 

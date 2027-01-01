@@ -18,7 +18,7 @@ export function SidebarAgentItem({ agent }: SidebarAgentItemProps) {
 
   return (
     <Link
-      href={`${path}?edit=1`}
+      href={`${path}?tab=overview`}
       title={agent.name}
       className={cn(
         'group relative flex w-full items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-all duration-150',
@@ -33,7 +33,7 @@ export function SidebarAgentItem({ agent }: SidebarAgentItemProps) {
           'flex size-7 flex-none items-center justify-center rounded-md transition-colors duration-150',
           isActive
             ? 'bg-accent-orange text-white'
-            : 'group-hover:bg-accent-orange/10 bg-[#e6ede6] text-[#6f7f80] group-hover:text-accent-orange dark:bg-[#253435] dark:text-[#8a9a9b]'
+            : 'bg-[#e6ede6] text-[#6f7f80] group-hover:bg-accent-orange/10 group-hover:text-accent-orange dark:bg-[#253435] dark:text-[#8a9a9b]'
         )}
       >
         <Bot className="size-4" />

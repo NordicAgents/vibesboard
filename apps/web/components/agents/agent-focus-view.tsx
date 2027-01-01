@@ -8,7 +8,7 @@ interface AgentFocusViewProps {
   agent: VibeAgent
   share: AgentSharePayload
   canEdit: boolean
-  onSwitchToAdvanced: () => void
+  onSwitchToAdvanced: (tab?: 'setup' | 'knowledge') => void
 }
 
 export function AgentFocusView({
@@ -19,14 +19,14 @@ export function AgentFocusView({
 }: AgentFocusViewProps) {
   const form = useAgentForm(agent)
 
-  const handleSwitchToAdvanced = () => {
+  const handleSwitchToAdvanced = (tab: 'setup' | 'knowledge' = 'setup') => {
     if (form.hasChanges) {
       const proceed = window.confirm(
         'You have unsaved changes. They will be lost if you switch views. Continue?'
       )
       if (!proceed) return
     }
-    onSwitchToAdvanced()
+    onSwitchToAdvanced(tab)
   }
 
   return (
@@ -34,7 +34,7 @@ export function AgentFocusView({
       {/* Left: Form */}
       <div className="flex-1 overflow-y-auto p-6">
         <div className="mb-4">
-          <p className="text-xs uppercase text-[#6f7f80]">Agent</p>
+          <p className="text-xs text-[#6f7f80] uppercase">Agent</p>
           <h2 className="font-sans text-lg font-semibold text-[#222f30] dark:text-[#f5f8f7]">
             {agent.name}
           </h2>
@@ -43,7 +43,8 @@ export function AgentFocusView({
           agent={agent}
           share={share}
           form={form}
-          onSwitchToAdvanced={handleSwitchToAdvanced}
+          onSwitchToAdvanced={() => handleSwitchToAdvanced()}
+          onKnowledge={() => handleSwitchToAdvanced('knowledge')}
         />
       </div>
     </div>

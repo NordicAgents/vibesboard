@@ -30,7 +30,6 @@ export interface AgentFormFields {
   quickSuggestionsCount: number
   googleReviewEnabled: boolean
   googlePlaceId: string
-  sourceUrls: string[]
   notificationConfig: AgentNotificationConfig | undefined
   handoffTargets: string[]
   collectionFields: CollectionField[]
@@ -54,7 +53,6 @@ export interface AgentFormSetters {
   setQuickSuggestionsCount: (v: number) => void
   setGoogleReviewEnabled: (v: boolean) => void
   setGooglePlaceId: (v: string) => void
-  setSourceUrls: (v: string[]) => void
   setNotificationConfig: (v: AgentNotificationConfig | undefined) => void
   setHandoffTargets: (v: string[]) => void
   setCollectionFields: (v: CollectionField[]) => void
@@ -99,13 +97,12 @@ export function useAgentForm(agent: VibeAgent): UseAgentFormReturn {
   const [quickSuggestionsMode, setQuickSuggestionsMode] =
     useState<QuickSuggestionsMode>(agent.quickSuggestionsMode ?? 'off')
   const [quickSuggestionsCount, setQuickSuggestionsCount] = useState<number>(
-    agent.quickSuggestionsCount ?? 4
+    agent.quickSuggestionsCount || 4
   )
   const [googleReviewEnabled, setGoogleReviewEnabled] = useState(
     agent.googleReviewEnabled ?? false
   )
   const [googlePlaceId, setGooglePlaceId] = useState(agent.googlePlaceId ?? '')
-  const [sourceUrls, setSourceUrls] = useState<string[]>(agent.sourceUrls ?? [])
   const [notificationConfig, setNotificationConfig] = useState<
     AgentNotificationConfig | undefined
   >(agent.notificationConfig as AgentNotificationConfig | undefined)
@@ -125,8 +122,7 @@ export function useAgentForm(agent: VibeAgent): UseAgentFormReturn {
     AgentCalendarAvailabilityConfig | undefined
   >(
     agent.calendarAvailabilityConfig as
-      | AgentCalendarAvailabilityConfig
-      | undefined
+      AgentCalendarAvailabilityConfig | undefined
   )
   const [bookingConfig, setBookingConfig] = useState<
     AgentBookingConfig | undefined
@@ -152,10 +148,9 @@ export function useAgentForm(agent: VibeAgent): UseAgentFormReturn {
     maxResponses !== (agent.maxResponses ?? null) ||
     maxAgentResponses !== (agent.maxAgentResponses ?? null) ||
     quickSuggestionsMode !== (agent.quickSuggestionsMode ?? 'off') ||
-    quickSuggestionsCount !== (agent.quickSuggestionsCount ?? 4) ||
+    quickSuggestionsCount !== (agent.quickSuggestionsCount || 4) ||
     googleReviewEnabled !== (agent.googleReviewEnabled ?? false) ||
     (googlePlaceId.trim() || null) !== (agent.googlePlaceId ?? null) ||
-    JSON.stringify(sourceUrls) !== JSON.stringify(agent.sourceUrls ?? []) ||
     JSON.stringify(notificationConfig) !==
       JSON.stringify(agent.notificationConfig ?? undefined) ||
     JSON.stringify(handoffTargets) !==
@@ -174,6 +169,17 @@ export function useAgentForm(agent: VibeAgent): UseAgentFormReturn {
 
   // ── Save all ──
   const handleSaveAll = async () => {
+    if (
+      schedulingConfig?.enabled &&
+      (!schedulingConfig.availableDays.length ||
+        !schedulingConfig.availableHours.start ||
+        !schedulingConfig.availableHours.end ||
+        schedulingConfig.availableHours.start >=
+          schedulingConfig.availableHours.end)
+    ) {
+      toast.error('Choose an available day and an end time after the start.')
+      return
+    }
     setSaving(true)
     const payload: Partial<VibeAgent> = {
       name,
@@ -187,7 +193,6 @@ export function useAgentForm(agent: VibeAgent): UseAgentFormReturn {
       quickSuggestionsCount,
       googleReviewEnabled,
       googlePlaceId: googlePlaceId.trim() || null,
-      sourceUrls,
       notificationConfig,
       handoffTargets,
       collectionFields: mode === 'collector' ? collectionFields : [],
@@ -257,7 +262,6 @@ export function useAgentForm(agent: VibeAgent): UseAgentFormReturn {
       setGoogleReviewEnabled(partial.googleReviewEnabled)
     if (partial.googlePlaceId !== undefined)
       setGooglePlaceId(partial.googlePlaceId)
-    if (partial.sourceUrls !== undefined) setSourceUrls(partial.sourceUrls)
     if (partial.notificationConfig !== undefined)
       setNotificationConfig(partial.notificationConfig)
     if (partial.handoffTargets !== undefined)
@@ -286,7 +290,6 @@ export function useAgentForm(agent: VibeAgent): UseAgentFormReturn {
       quickSuggestionsCount,
       googleReviewEnabled,
       googlePlaceId,
-      sourceUrls,
       notificationConfig,
       handoffTargets,
       collectionFields,
@@ -309,7 +312,6 @@ export function useAgentForm(agent: VibeAgent): UseAgentFormReturn {
       setQuickSuggestionsCount,
       setGoogleReviewEnabled,
       setGooglePlaceId,
-      setSourceUrls,
       setNotificationConfig,
       setHandoffTargets,
       setCollectionFields,

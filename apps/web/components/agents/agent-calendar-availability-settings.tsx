@@ -28,6 +28,7 @@ interface GoogleCalendarItem {
   id: string
   summary: string
   primary: boolean
+  timeZone?: string
 }
 
 const DEFAULT_CONFIG: AgentCalendarAvailabilityConfig = {
@@ -50,7 +51,14 @@ export function AgentCalendarAvailabilitySettings({
   disabled,
   tenantId
 }: Props) {
-  const current = config ?? DEFAULT_CONFIG
+  const [suggested, setSuggested] = useState(DEFAULT_CONFIG)
+  const current = config?.calendarConnectionId
+    ? config
+    : {
+        ...(config ?? DEFAULT_CONFIG),
+        calendarConnectionId: suggested.calendarConnectionId,
+        calendarId: suggested.calendarId
+      }
   const [connections, setConnections] = useState<CalendarConnectionSummary[]>(
     []
   )
@@ -80,9 +88,10 @@ export function AgentCalendarAvailabilitySettings({
 
         // Auto-select only if nothing is already selected
         if (!current.calendarConnectionId) {
-          const first = conns.find(c => c.status === 'active')
+          const active = conns.filter(c => c.status === 'active')
+          const first = active.length === 1 ? active[0] : undefined
           if (first)
-            onChange({
+            setSuggested({
               ...current,
               calendarConnectionId: first.id,
               calendarId: null
@@ -152,7 +161,9 @@ export function AgentCalendarAvailabilitySettings({
         // Auto-select primary only if no calendarId is set yet
         if (!current.calendarId && items.length > 0) {
           const primary = items.find(c => c.primary) ?? items[0]
-          onChange({ ...current, calendarId: primary.id })
+          if (config?.calendarConnectionId)
+            onChange({ ...current, calendarId: primary.id })
+          else setSuggested({ ...current, calendarId: primary.id })
         }
       } catch (err) {
         if (!mounted) return
@@ -175,11 +186,20 @@ export function AgentCalendarAvailabilitySettings({
   }, [current.calendarConnectionId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const update = (patch: Partial<AgentCalendarAvailabilityConfig>) => {
-    onChange({ ...current, ...patch })
+    const id =
+      patch.calendarId === undefined ? current.calendarId : patch.calendarId
+    onChange({
+      ...current,
+      ...patch,
+      timezone: calendars.find(c => c.id === id)?.timeZone ?? current.timezone
+    })
   }
 
   const handleConnect = () => {
-    const returnTo = `${window.location.pathname}${window.location.search}`
+    const query = new URLSearchParams(window.location.search)
+    query.set('tab', 'actions')
+    query.set('capability', 'availability_only')
+    const returnTo = window.location.pathname + '?' + query
     window.location.href = buildGoogleCalendarAuthPath(returnTo)
   }
 
@@ -214,10 +234,11 @@ export function AgentCalendarAvailabilitySettings({
       {/* Calendar Connection */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Availability Source</CardTitle>
+          <CardTitle className="text-base">
+            1. Connect Google Calendar
+          </CardTitle>
           <CardDescription>
-            Legacy single-resource setup. Connect one Google Calendar account
-            for a simple availability-only agent.
+            Choose the account that holds your calendar.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -248,6 +269,7 @@ export function AgentCalendarAvailabilitySettings({
                     {conn.status === 'active' && (
                       <input
                         type="radio"
+                        aria-label={conn.name}
                         name="availability-calendar-connection"
                         checked={current.calendarConnectionId === conn.id}
                         onChange={() =>
@@ -258,7 +280,6 @@ export function AgentCalendarAvailabilitySettings({
                           })
                         }
                         disabled={disabled}
-                        className="accent-primary"
                       />
                     )}
                     <button
@@ -291,7 +312,7 @@ export function AgentCalendarAvailabilitySettings({
       {current.calendarConnectionId && (
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">Which Calendar to Check</CardTitle>
+            <CardTitle className="text-base">2. Choose a calendar</CardTitle>
             <CardDescription>
               Select the single calendar the agent should treat as the source of
               truth for availability
@@ -335,16 +356,16 @@ export function AgentCalendarAvailabilitySettings({
       {/* Availability Config */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Availability Only</CardTitle>
+          <CardTitle className="text-base">3. Availability checks</CardTitle>
           <CardDescription>
-            Use this when you only need the agent to answer whether one resource
-            is free. For multi-resource resort booking, use Simple Booking.
+            Visitors can check dates. The agent cannot create or change
+            bookings.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex items-center justify-between rounded-md border p-3">
             <div>
-              <p className="text-sm font-medium">Enable Availability Only</p>
+              <p className="text-sm font-medium">Allow availability checks</p>
               <p className="text-xs text-muted-foreground">
                 {!current.calendarConnectionId
                   ? 'Availability Only needs a connected calendar before it can be enabled.'
@@ -354,8 +375,15 @@ export function AgentCalendarAvailabilitySettings({
               </p>
             </div>
             <Switch
+              aria-label="Allow availability checks"
               checked={current.enabled}
-              disabled={disabled || !canEnable}
+              disabled={
+                disabled ||
+                ((!canEnable ||
+                  loadingCalendars ||
+                  !calendars.some(c => c.id === current.calendarId)) &&
+                  !current.enabled)
+              }
               onCheckedChange={enabled => update({ enabled })}
             />
           </div>
@@ -363,7 +391,7 @@ export function AgentCalendarAvailabilitySettings({
           {current.enabled && (
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-muted-foreground">
-                Resource Name
+                What are visitors checking?
               </label>
               <Input
                 value={current.resourceName ?? ''}

@@ -24,6 +24,7 @@ export interface PromptProps {
   setInput: (value: any) => void
   onSubmit: (value: string) => Promise<void>
   isLoading: boolean
+  emptyPrompt?: string
   placeholder?: string
   maxLength?: number
   onStop?: () => void
@@ -62,6 +63,7 @@ export function PromptForm({
   setInput,
   isLoading,
   maxLength,
+  emptyPrompt = '',
   placeholder = 'Message…',
   onStop,
   onClose,
@@ -76,7 +78,7 @@ export function PromptForm({
   const { formRef, onKeyDown } = useEnterSubmit()
   const inputRef = React.useRef<HTMLTextAreaElement>(null)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
-  const hasInput = input.trim().length > 0
+  const hasInput = Boolean(input.trim() || emptyPrompt)
   const hasFiles = attachedFiles && attachedFiles.length > 0
   const atMaxFiles = attachedFiles && attachedFiles.length >= maxFiles
 
@@ -100,9 +102,9 @@ export function PromptForm({
     <form
       onSubmit={async e => {
         e.preventDefault()
-        if (!input?.trim()) return
+        if (!hasInput || isLoading) return
         setInput('')
-        await onSubmit(input)
+        await onSubmit(input.trim() ? input : emptyPrompt)
       }}
       ref={formRef}
     >
@@ -117,7 +119,7 @@ export function PromptForm({
         )}
       >
         {/* Textarea */}
-        <div className="px-4 pb-1 pt-3.5">
+        <div className="px-4 pt-3.5 pb-1">
           <Textarea
             ref={inputRef}
             tabIndex={0}
@@ -126,7 +128,8 @@ export function PromptForm({
             maxRows={8}
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder={placeholder}
+            placeholder={emptyPrompt || placeholder}
+            aria-label={placeholder}
             maxLength={maxLength}
             spellCheck={false}
             data-testid="chat-input"
@@ -157,7 +160,7 @@ export function PromptForm({
                   <span className="max-w-[140px] truncate font-medium">
                     {truncateName(file.name)}
                   </span>
-                  <span className="text-[10px] uppercase tracking-wide opacity-60">
+                  <span className="text-[10px] tracking-wide uppercase opacity-60">
                     {fileExtension(file.name)}
                   </span>
                   {onFileRemove && (
@@ -177,7 +180,7 @@ export function PromptForm({
         )}
 
         {/* Bottom toolbar — actions inside the box */}
-        <div className="flex items-center justify-between px-3 pb-3 pt-1">
+        <div className="flex items-center justify-between px-3 pt-1 pb-3">
           {/* Left side — attachment button */}
           {onFileSelect ? (
             <div className="relative">
@@ -201,7 +204,7 @@ export function PromptForm({
                 <IconPaperclip className="size-3.5" />
               </button>
               {hasFiles && (
-                <span className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-accent-orange text-[9px] font-bold text-white">
+                <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-accent-orange text-[9px] font-bold text-white">
                   {attachedFiles.length}
                 </span>
               )}

@@ -5,16 +5,20 @@ import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { IconCheck } from '@/components/ui/icons'
 import { AgentTestButton } from '@/components/agents/agent-test-button'
-import { Share2, Settings2 } from 'lucide-react'
+import { Share2, Settings2, BookOpen } from 'lucide-react'
 
 interface AgentCreationSuccessProps {
   agentId: string
+  chatUrl?: string
+  setup?: 'booking' | 'scheduling'
   agentName: string
 }
 
 export function AgentCreationSuccess({
   agentId,
-  agentName
+  chatUrl,
+  agentName,
+  setup
 }: AgentCreationSuccessProps) {
   const router = useRouter()
 
@@ -47,13 +51,15 @@ export function AgentCreationSuccess({
           className="space-y-2"
         >
           <h2 className="font-sans text-2xl font-medium tracking-tight text-[#222f30] dark:text-[#f5f8f7]">
-            Your agent is ready!
+            Agent created
           </h2>
           <p className="text-sm text-[#445e5f] dark:text-[#6f7f80]">
             <span className="font-medium text-[#222f30] dark:text-[#f5f8f7]">
               {agentName}
             </span>{' '}
-            has been created. Try it first, then share it.
+            {setup
+              ? 'needs calendar setup before taking bookings.'
+              : 'is saved. Test it before sharing.'}
           </p>
         </motion.div>
 
@@ -64,7 +70,26 @@ export function AgentCreationSuccess({
           className="flex w-full flex-col gap-2.5"
         >
           <AgentTestButton agentId={agentId} className="w-full" />
-          <div className="flex gap-2">
+          {setup && (
+            <Button
+              onClick={() =>
+                navigate(`/agents/${agentId}?tab=actions&capability=${setup}`)
+              }
+            >
+              {setup === 'booking'
+                ? 'Set up room calendars'
+                : 'Set up appointments'}
+            </Button>
+          )}
+          <Button
+            variant={setup || chatUrl ? 'secondary' : 'default'}
+            onClick={() => navigate(`/agents/${agentId}?tab=knowledge`)}
+            className="gap-2"
+          >
+            <BookOpen className="size-4" />
+            Add knowledge
+          </Button>
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="secondary"
               onClick={() => navigate(`/agents/${agentId}?tab=share`)}

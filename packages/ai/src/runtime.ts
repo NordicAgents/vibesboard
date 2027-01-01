@@ -1,5 +1,6 @@
+import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createOpenAI } from '@ai-sdk/openai'
-import { streamText as aiStreamText, stepCountIs } from 'ai'
+import { streamText as aiStreamText, stepCountIs, jsonSchema, tool, type ToolSet } from 'ai'
 import { type Message } from '@vibesboard/contracts'
 
 import { buildAgentSystemPrompt } from './prompts.ts'
@@ -132,10 +133,10 @@ async function startAgentStream({
   const isResponses = isResponsesModel(model)
 
   // Build context by pre-loading file content and source URLs.
-  // This also prunes the toolkit (removes file_search if all files fit in context).
   // NOTE: dispose() must be called after the stream completes — not before — so
   // that retriever-owned sandboxes (e.g. BashRetriever) remain live during tool execution.
-  const agentContext = await buildAgentContext(agent, toolContext)
+  const question = [...messages].reverse().find(m => m.role === 'user')?.content
+  const agentContext = await buildAgentContext(agent, toolContext, typeof question === 'string' ? question : '')
   const effectiveContext = agentContext.contextText || context || null
   const toolkit = agentContext.toolkit
 
@@ -160,6 +161,7 @@ async function startAgentStream({
   }
 
   const systemPrompt = buildAgentSystemPrompt(agent, effectiveContext, {
+    visitor: Boolean(toolContext?.visitor),
     hasFileOverflow: agentContext.hasFileOverflow,
     handoffTargetNames,
     remainingResponses,
@@ -200,8 +202,10 @@ async function startAgentStream({
   // in all current deployments. Fix by passing handoffTargetNames when removing
   // or consolidating this legacy path.
   const systemPromptLegacy = buildAgentSystemPrompt(agent, effectiveContext, {
-    remainingResponses,
-    webVisitor
+    webVisitor,
+    visitor: Boolean(toolContext?.visitor),
+    hasFileOverflow: agentContext.hasFileOverflow,
+    remainingResponses
   })
   // ai@7.x: system messages must go in `system`, not in `messages`.
   // Normalize rather than cast: anything that is not an assistant turn becomes
@@ -235,8 +239,41 @@ async function startAgentStream({
   // false here). That 404s on OpenAI-compatible gateways such as Gemini's
   // (generativelanguage.googleapis.com/v1beta/openai), which serve
   // /chat/completions but not /responses.
+  const tools: ToolSet = Object.fromEntries(toolkit.functions.flatMap(fn => {
+    const execute = toolkit.executors[fn.name]
+    if (!execute) return []
+    return [[fn.name, tool({
+      description: fn.description ?? fn.name,
+      inputSchema: jsonSchema<Record<string, unknown>>(fn.parameters),
+      execute: async args => {
+        const error = validateToolArgs(fn.name, args, fn.parameters)
+        if (error) return { error }
+        return { result: await execute(args, { fileContext: toolContext?.fileContext ?? effectiveContext }) }
+      }
+    })]]
+  }))
+  // Google's compatibility endpoint drops tool call indexes. The native
+  // adapter preserves Gemini's thought signatures across tool results.
+  const nativeGoogle = Object.keys(tools).length > 0 &&
+    OPENAI_BASE_URL === 'https://generativelanguage.googleapis.com/v1beta/openai'
+  // Gemini may imitate an earlier confirmation from chat history without
+  // invoking the calendar. Require an initial decision, with an explicit
+  // non-mutating path for ordinary questions and incomplete requests.
+  const routeAppointments = nativeGoogle && !!tools.book_appointment
+  if (routeAppointments) {
+    tools.no_action_needed = tool({
+      description: 'For conversation, missing details or missing consent only. No calendar action is performed.',
+      inputSchema: jsonSchema({ type: 'object', properties: {} }),
+      execute: async () => ({ result: 'No action taken. Answer or ask for missing details. Never claim a change.' })
+    })
+  }
   const result = await aiStreamText({
-    model: openaiClient.chat(model),
+    model: nativeGoogle ? createGoogleGenerativeAI({ apiKey })(model) : openaiClient.chat(model),
+    ...(Object.keys(tools).length ? { tools, stopWhen: stepCountIs(5) } : {}),
+    ...(routeAppointments ? {
+      prepareStep: ({ stepNumber }: { stepNumber: number }) =>
+        stepNumber === 0 ? { toolChoice: 'required' as const } : {}
+    } : {}),
     system: systemPromptLegacy,
     messages: payload,
     temperature,
@@ -418,40 +455,13 @@ async function runAgentStreamWithSpec({
   spec,
   networkOpts = {},
 }: Omit<RunAgentStreamArgs, 'previewToken'> & { spec: import('@vibesboard/contracts').ProviderModelSpec; networkOpts?: ProviderNetworkOpts }) {
-  const agentContext = await buildAgentContext(agent, toolContext)
-  let effectiveContext = agentContext.contextText || context || null
-
-  // Google thinking models (gemini-3.5-flash, gemini-2.5-*) require thought_signature
-  // to be echoed back in tool responses — unsupported in @ai-sdk/google@0.0.55.
-  // For Google provider: pre-load RAG results into context instead of using tool calls.
+  const question = [...messages].reverse().find(m => m.role === 'user')?.content
+  const agentContext = await buildAgentContext(agent, toolContext, typeof question === 'string' ? question : '')
+  const effectiveContext = agentContext.contextText || context || null
   const isGoogle = spec.kind === 'google'
-  if (isGoogle && agent.fileKeys?.length && agent.retrievalStrategy === 'rag') {
-    const lastUserMsg = [...messages].reverse().find(m => m.role === 'user')
-    const query = typeof lastUserMsg?.content === 'string' ? lastUserMsg.content : ''
-    if (query) {
-      try {
-        const { searchAgentFileChunks } = await import('./file-search.ts')
-        const { matches } = await searchAgentFileChunks({
-          tenantId: agent.tenantId ?? '',
-          agentId: agent.id,
-          query,
-          limit: 8,
-        })
-        if (matches?.length) {
-          const ragContext = matches
-            .map(m => `[${m.fileName}]\n${m.snippet}`)
-            .join('\n\n---\n\n')
-          effectiveContext = effectiveContext
-            ? `${effectiveContext}\n\n---\n\n${ragContext}`
-            : ragContext
-        }
-      } catch (err) {
-        console.error('[runtime] Google RAG pre-load failed:', err)
-      }
-    }
-  }
 
   const systemPrompt = buildAgentSystemPrompt(agent, effectiveContext, {
+    visitor: Boolean(toolContext?.visitor),
     hasFileOverflow: agentContext.hasFileOverflow,
     handoffTargetNames,
     remainingResponses,
@@ -473,8 +483,9 @@ async function runAgentStreamWithSpec({
   }
 
   // For non-Google providers: pass toolkit as Vercel AI SDK tools so models
-  // that support tool calling (Anthropic, OpenAI) can use file_search etc.
-  const { tool: aiTool, jsonSchema } = await import('ai')
+  // that support tool calling can use configured actions.
+  const { tool: aiTool } = await import('ai')
+  const { z } = await import('zod')
 
   const sdkTools: Record<string, any> = {}
   if (!isGoogle) {
@@ -679,6 +690,7 @@ const runResponsesAgentWithTools = async ({
 }: ResponsesAgentWithToolsArgs) => {
   const apiKey = previewToken ?? process.env.OPENAI_API_KEY ?? null
   const systemPrompt = buildAgentSystemPrompt(agent, context, {
+    visitor: Boolean(toolContext?.visitor),
     hasFileOverflow,
     handoffTargetNames,
     remainingResponses,

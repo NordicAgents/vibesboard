@@ -219,8 +219,8 @@ test.describe('Agent Share — UI', () => {
     // The tab list mounts after hydration flips the shell sidebar open, hence
     // the generous timeout on the first assertion.
     await expect(
-      page.getByRole('tab', { name: /^share$/i })
-    ).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 })
+      page.getByRole('button', { name: /^share$/i })
+    ).toHaveAttribute('aria-pressed', 'true', { timeout: 20_000 })
 
     // agent-share-tab.tsx:60 — rendered only by the Share panel.
     await expect(page.getByText('Share Link', { exact: true })).toBeVisible()
@@ -250,13 +250,14 @@ test.describe('Agent Share — UI', () => {
     // absent while another tab is selected (Radix unmounts inactive content).
     await page.goto(`/agents/${agentId}?tab=knowledge`)
 
-    const shareTrigger = page.getByRole('tab', { name: /^share$/i })
+    const shareTrigger = page.getByRole('button', { name: /^share$/i })
     await expect(shareTrigger).toBeVisible({ timeout: 20_000 })
-    await expect(shareTrigger).toHaveAttribute('aria-selected', 'false')
+    await expect(shareTrigger).toHaveAttribute('aria-pressed', 'false')
 
     await expect(page.getByText('Share Link', { exact: true })).toHaveCount(0)
     await expect(page.getByText(shareUrl, { exact: true })).toHaveCount(0)
-    await expect(page.locator(`a[href="${shareUrl}"]`)).toHaveCount(0)
+    // Knowledge provides a Try chat link, but no sharing controls.
+    await expect(page.locator(`a[href="${shareUrl}"]`)).toHaveAccessibleName(/Try chat/i)
     await expect(page.getByRole('img', { name: 'QR code' })).toHaveCount(0)
   })
 
@@ -292,8 +293,8 @@ test.describe('Agent Share — UI', () => {
     await expect(page).not.toHaveURL(/sign-in/)
 
     await expect(
-      page.getByRole('tab', { name: /^history$/i })
-    ).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 })
+      page.getByRole('button', { name: 'More agent settings' })
+    ).toHaveText('Version history', { timeout: 20_000 })
 
     // agent-version-history-tab.tsx:96 — the panel, not the trigger.
     await expect(page.getByText('Version History', { exact: true })).toBeVisible(

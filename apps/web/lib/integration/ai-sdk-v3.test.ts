@@ -11,6 +11,12 @@ import { describe, it, expect } from 'vitest'
 // like the deterministic test key should be treated as missing for LIVE tests.
 function hasRealApiKey(): boolean {
   const key = process.env.OPENAI_API_KEY
+  if (
+    process.env.TEST_LIVE_PROVIDER &&
+    process.env.OPENAI_BASE_URL &&
+    process.env.OPENAI_MODEL
+  )
+    return !!key
   return !!key && key.startsWith('sk-') && key.length >= 40
 }
 
@@ -66,15 +72,18 @@ describe.skipIf(!hasRealApiKey())('streamText live integration', () => {
   it('streams text from OpenAI via ai SDK v3', async () => {
     const { streamText } = await import('ai')
     const { createOpenAI } = await import('@ai-sdk/openai')
-    const openai = createOpenAI({ apiKey: process.env.OPENAI_API_KEY! })
+    const openai = createOpenAI({
+      apiKey: process.env.OPENAI_API_KEY!,
+      baseURL: process.env.OPENAI_BASE_URL
+    })
     const result = await streamText({
-      model: openai('gpt-4o-mini'),
-      messages: [
-        { role: 'system', content: 'Reply with exactly: HELLO_TEST' },
-        { role: 'user', content: 'Say the phrase.' }
-      ],
+      instructions: 'Reply with exactly: HELLO_TEST',
+      model: process.env.OPENAI_BASE_URL
+        ? openai.chat(process.env.OPENAI_MODEL || 'gpt-4o-mini')
+        : openai('gpt-4o-mini'),
+      messages: [{ role: 'user', content: 'Say the phrase.' }],
       temperature: 0,
-      maxOutputTokens: 20
+      maxOutputTokens: 512
     })
 
     let fullText = ''
@@ -87,11 +96,16 @@ describe.skipIf(!hasRealApiKey())('streamText live integration', () => {
   it('toTextStreamResponse returns a Response with correct headers', async () => {
     const { streamText } = await import('ai')
     const { createOpenAI } = await import('@ai-sdk/openai')
-    const openai = createOpenAI({ apiKey: process.env.OPENAI_API_KEY! })
+    const openai = createOpenAI({
+      apiKey: process.env.OPENAI_API_KEY!,
+      baseURL: process.env.OPENAI_BASE_URL
+    })
     const result = await streamText({
-      model: openai('gpt-4o-mini'),
+      model: process.env.OPENAI_BASE_URL
+        ? openai.chat(process.env.OPENAI_MODEL || 'gpt-4o-mini')
+        : openai('gpt-4o-mini'),
       messages: [{ role: 'user', content: 'Say ok' }],
-      maxOutputTokens: 5
+      maxOutputTokens: 512
     })
 
     const response = result.toTextStreamResponse()

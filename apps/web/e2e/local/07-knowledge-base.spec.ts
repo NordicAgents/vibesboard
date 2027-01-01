@@ -20,7 +20,7 @@
  *   - GET /files/download-url round-trips the uploaded bytes; 403/400 negatives
  *   - POST /reembed reports 0 with no indexed files and re-indexes when there is
  *     one
- *   - The Knowledge tab deep-link selects the tab, renders the Tools & Files
+ *   - The Knowledge tab deep-link selects the tab, renders the Agent knowledge
  *     card, lists agents.fileKeys with download/delete controls, and offers an
  *     enabled Upload Files button
  *
@@ -624,7 +624,7 @@ test.describe('Knowledge Base — re-embed', () => {
 // ─── UI ──────────────────────────────────────────────────────────────────────
 
 test.describe('Knowledge Base — UI', () => {
-  test('the ?tab=knowledge deep link selects the tab and renders the Tools & Files card', async ({
+  test('the ?tab=knowledge deep link selects the tab and renders the Agent knowledge card', async ({
     page
   }) => {
     await page.goto(`/agents/${sharedAgentId}?tab=knowledge`)
@@ -632,17 +632,26 @@ test.describe('Knowledge Base — UI', () => {
 
     // Radix only mounts the active TabsContent, so the card below can only be
     // on screen if the deep link actually resolved to the knowledge tab.
-    const knowledgeTab = page.getByRole('tab', { name: /^knowledge$/i })
+    const knowledgeTab = page.getByRole('button', { name: /^knowledge$/i })
     await expect(knowledgeTab).toBeVisible({ timeout: 20_000 })
-    await expect(knowledgeTab).toHaveAttribute('aria-selected', 'true')
+    await expect(knowledgeTab).toHaveAttribute('aria-current', 'page')
 
     // Rendered only by ToolsFilesManager (components/agents/tools-files-manager.tsx).
-    await expect(page.getByText('Tools & Files', { exact: true })).toBeVisible()
+    await expect(page.getByText('Agent knowledge', { exact: true })).toBeVisible()
     await expect(
-      page.getByText('Drag and drop files here, or click Upload Files', {
+      page.getByText('Drop files here or choose Upload Files', {
         exact: true
       })
     ).toBeVisible()
+  })
+
+  test('simple dashboard opens the knowledge editor without an extra save', async ({page}) => {
+    await page.goto(`/agents/${sharedAgentId}?tab=setup`)
+    await page.getByRole('button', {name:'Simple editor'}).click()
+    await page.getByRole('button', {name:/Knowledge Add files/}).click()
+    await expect(page.getByRole('heading', {name:'Agent knowledge'})).toBeVisible()
+    await expect(page.getByRole('button', {name:'Save Changes'})).toHaveCount(0)
+    await expect(page.getByRole('link', {name:/Test my agent/})).toBeVisible()
   })
 
   test('the knowledge tab lists the agent files and offers an enabled upload button', async ({

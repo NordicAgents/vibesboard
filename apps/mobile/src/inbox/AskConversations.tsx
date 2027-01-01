@@ -44,7 +44,7 @@ export function Insights({ api, agent }: { api: Api; agent: Agent }) {
   return (
     <>
       <Button
-        label="Ask about conversations"
+        label="Ask AI"
         variant="secondary"
         onPress={() => show(true)}
       />
@@ -84,12 +84,13 @@ export function Insights({ api, agent }: { api: Api; agent: Agent }) {
               </Text>
               {turns.length === 0 &&
                 [
-                  'What were the most common questions this week?',
-                  'Which requests still need follow-up?'
-                ].map(q => (
+                  ['Summarize chats', 'Summarize the main topics in visitor chats with examples.'],
+                  ['Find follow-ups', 'Which visitors need a follow-up and why?'],
+                  ['Compare answers', 'Compare visitor answers and highlight differences.']
+                ].map(([label, q]) => (
                   <Button
                     key={q}
-                    label={q}
+                    label={label}
                     variant="secondary"
                     disabled={disabled}
                     onPress={() => edit(q)}
@@ -119,6 +120,7 @@ export function Insights({ api, agent }: { api: Api; agent: Agent }) {
             {voice.controls}
             <Field
               label="Your question"
+              placeholder={turns.length ? 'Ask a follow-up…' : 'Ask about your visitor conversations…'}
               value={question}
               onChangeText={edit}
               maxLength={2000}
@@ -128,7 +130,7 @@ export function Insights({ api, agent }: { api: Api; agent: Agent }) {
               }}
             />
             <Button
-              label="Ask AI"
+              label="Send"
               onPress={() => action.mutate(question)}
               busy={action.isPending}
               disabled={!question.trim() || voice.active}

@@ -31,6 +31,8 @@ export interface SchedulingProvider {
     excludeEventId?: string
   }): Promise<TimeSlot[]>
 
+  hasConflict(start: Date, end: Date, excludeEventId?: string): Promise<boolean>
+
   createEvent(params: CreateEventParams): Promise<CreateEventResult>
 
   updateEvent(

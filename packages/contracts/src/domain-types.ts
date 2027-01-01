@@ -103,6 +103,7 @@ export interface AgentCalendarAvailabilityConfig {
   enabled: boolean
   calendarConnectionId: string | null
   calendarId?: string | null // specific calendar to check — overrides the connection's default
+  timezone?: string
   resourceName?: string // e.g. "Glass Cabin", "Conference Room A"
 }
 

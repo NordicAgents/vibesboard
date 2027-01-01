@@ -18,7 +18,7 @@ export async function GET(
   }
 
   const tenantId = agent.tenantId!
-  const externalId = await ensureExternalSessionId()
+  const externalId = await ensureExternalSessionId(agentId)
   const conversations = await listAgentConversations(tenantId, agent.id, {
     externalId
   })

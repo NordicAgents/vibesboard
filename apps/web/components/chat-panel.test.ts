@@ -13,14 +13,14 @@ describe('shouldShowChatCompletion', () => {
     ).toBe(false)
   })
 
-  it('shows the completion state for collector agents', () => {
+  it('keeps the collector composer available after a completed reply', () => {
     expect(
       shouldShowChatCompletion({
         isChatComplete: true,
         isLoading: false,
         agentMode: 'collector'
       })
-    ).toBe(true)
+    ).toBe(false)
   })
 
   it('still shows a disabled banner when the agent response limit is reached', () => {

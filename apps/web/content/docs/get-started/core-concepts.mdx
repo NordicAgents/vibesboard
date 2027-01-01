@@ -59,14 +59,10 @@ snapshot. Versions can be listed and restored, which reapplies an old snapshot
 to the live agent row. Details in
 [agent versioning and rollback](/docs/build/agent-versioning-and-rollback).
 
-## Knowledge base (RAG)
+## Knowledge base
 
-An agent can be given files (uploaded to S3-compatible object storage — MinIO
-locally, S3/R2/GCS in production) that get chunked, embedded, and stored per
-agent. At query time a retrieval strategy pulls relevant chunks into context
-before the model responds. The retrieval strategy is a per-agent setting
-(`direct`, `rag`, or `bash` in the agent record) rather than one fixed pipeline.
-See [knowledge base & RAG](/docs/build/knowledge-base-rag).
+The agent reads small files in full and automatically searches larger documents.
+See [knowledge base](/docs/build/knowledge-base-rag).
 
 ## Long-term memory
 
@@ -165,8 +161,8 @@ WhatsApp, Chatwoot, and hooks together with things like Calendar under one
   >
     How workspace isolation is enforced at the database layer.
   </Card>
-  <Card href="/docs/build/knowledge-base-rag" title="Knowledge base & RAG">
-    Upload files and configure retrieval for an agent.
+  <Card href="/docs/build/knowledge-base-rag" title="Knowledge base">
+    Upload files for an agent.
   </Card>
   <Card href="/docs/build/long-term-memory" title="Long-term memory">
     How the hybrid memory pipeline extracts and recalls facts.

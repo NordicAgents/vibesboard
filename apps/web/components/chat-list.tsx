@@ -13,7 +13,7 @@ export interface ChatListProps {
   agentAvatarInitial?: string
   agentLogoUrl?: string | null
   handoffIndicatorPrefix?: string
-  variant?: 'default' | 'transcript'
+  variant?: 'default' | 'transcript' | 'ask'
   assistantLabel?: string
   userLabel?: string
   showMessageActions?: boolean

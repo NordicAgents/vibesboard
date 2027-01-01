@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
+import { AlertDialog, AlertDialogTrigger } from '@/components/ui/alert-dialog'
 import { motion, AnimatePresence } from 'framer-motion'
 
 import { type PublicAgent } from '@vibesboard/contracts'
@@ -49,12 +50,31 @@ export function PublicAgentExperience({
     [accessToken, visitorToken]
   )
 
+  const canClose = useSyncExternalStore(
+    subscribeToNothing,
+    () => Boolean(embed) && window.parent !== window,
+    () => false
+  )
   const handleChatComplete = useCallback(
     (_messages?: unknown, conversationId?: string) => {
       if (conversationId) setCompletedConversationId(conversationId)
+      if (canClose) {
+        const parent =
+          document.referrer ||
+          new URLSearchParams(window.location.hash.slice(1)).get('parentOrigin')
+        if (parent && URL.canParse(parent)) {
+          const target = new URL(parent)
+          if (target.protocol === 'https:' || target.protocol === 'http:') {
+            window.parent.postMessage(
+              { type: 'vibeagent:close' },
+              target.origin
+            )
+          }
+        }
+      }
       setShowThankYou(true)
     },
-    []
+    [canClose]
   )
 
   const handleFeedback = useCallback(
@@ -82,19 +102,6 @@ export function PublicAgentExperience({
     [agent.id, completedConversationId, feedbackRating, requestHeaders]
   )
 
-  // Opened directly, a widget page has no website around it to close it.
-  const canClose = useSyncExternalStore(
-    subscribeToNothing,
-    () => Boolean(embed) && window.parent !== window,
-    () => false
-  )
-
-  const handleClose = useCallback(() => {
-    // Wildcard origin is intentional — embed widget runs on unknown parent domains.
-    // The receiving side (embed.js) validates e.origin before acting on the message.
-    window.parent.postMessage({ type: 'vibeagent:close' }, '*') // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration
-  }, [])
-
   const handleStartAgain = useCallback(() => {
     setShowThankYou(false)
     setCompletedConversationId(null)
@@ -102,7 +109,6 @@ export function PublicAgentExperience({
     setFeedbackFailed(false)
     setChatNumber(n => n + 1)
   }, [])
-
   // Generate a consistent avatar gradient from agent name
   const avatarInitial = agent.name?.[0]?.toUpperCase() ?? 'A'
   const avatarColors = [
@@ -196,26 +202,19 @@ export function PublicAgentExperience({
             )}
 
             <div className="mt-2 flex flex-col items-center gap-3">
-              {!embed && googleReviewPlaceId && agent.mode === 'collector' && (
-                <GoogleReviewButton placeId={googleReviewPlaceId} />
-              )}
+              {!embed &&
+                googleReviewPlaceId &&
+                agent.mode === 'collector' &&
+                completedConversationId && (
+                  <GoogleReviewButton placeId={googleReviewPlaceId} />
+                )}
               <Button
                 onClick={handleStartAgain}
-                variant={embed ? 'outline' : 'default'}
-                size="lg"
-                className="rounded-full px-10"
+                disabled={feedbackSubmitting}
+                className="rounded-full px-8"
               >
-                Start a new chat
+                Start new chat
               </Button>
-              {canClose && (
-                <Button
-                  onClick={handleClose}
-                  size="lg"
-                  className="rounded-full px-10"
-                >
-                  Close
-                </Button>
-              )}
             </div>
           </div>
         </motion.div>
@@ -229,58 +228,58 @@ export function PublicAgentExperience({
           transition={{ duration: 0.2 }}
           className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#f7f7f5] dark:bg-[#222f30]"
         >
-          {/* Agent header — full width, content centered */}
-          <div className="shrink-0 border-b border-[#e4e3e3]/70 bg-[#f5f8f7]/80 backdrop-blur-sm dark:border-[#344348] dark:bg-[#192425]/80">
-            <div className="mx-auto flex w-full max-w-[760px] items-center gap-3 px-4 py-3 sm:px-6">
-              {/* Agent logo */}
-              <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#e4e3e3] bg-[#f5f8f7] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:border-[#344348] dark:bg-[#192425]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={logoUrl || '/logo_1.png'}
-                  alt="agent"
-                  className="size-6 object-contain"
-                  onError={e => {
-                    // Fall back to default logo if custom logo fails to load
-                    e.currentTarget.src = '/logo_1.png'
-                  }}
-                />
-              </div>
+          <AlertDialog>
+            {/* Agent header — full width, content centered */}
+            <div className="shrink-0 border-b border-[#e4e3e3]/70 bg-[#f5f8f7]/80 backdrop-blur-sm dark:border-[#344348] dark:bg-[#192425]/80">
+              <div className="mx-auto flex w-full max-w-[760px] items-center gap-3 px-4 py-3 sm:px-6">
+                {/* Agent logo */}
+                <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#e4e3e3] bg-[#f5f8f7] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:border-[#344348] dark:bg-[#192425]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={logoUrl || '/logo_1.png'}
+                    alt="agent"
+                    className="size-6 object-contain"
+                    onError={e => {
+                      // Fall back to default logo if custom logo fails to load
+                      e.currentTarget.src = '/logo_1.png'
+                    }}
+                  />
+                </div>
 
-              {/* Agent name */}
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[15px] font-medium text-[#222f30] dark:text-[#f5f8f7]">
-                  {agent.name}
-                </p>
-              </div>
+                {/* Agent name */}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[15px] font-medium text-[#222f30] dark:text-[#f5f8f7]">
+                    {agent.name}
+                  </p>
+                </div>
 
-              {/* Only the widget has something to close; a page has its tab. */}
-              {canClose && (
-                <Button
-                  variant="ghost"
-                  onClick={handleClose}
-                  aria-label="Close chat"
-                  className="h-8 gap-1.5 rounded-full px-3 text-[#6f7f80] hover:bg-[#e4e3e3]/60 hover:text-[#222f30] dark:hover:bg-[#344348]/60 dark:hover:text-[#f5f8f7]"
-                >
-                  <IconClose className="size-4" />
-                  <span className="text-xs font-medium">Close chat</span>
-                </Button>
-              )}
+                <AlertDialogTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    aria-label="Close chat"
+                    className="h-8 gap-1.5 rounded-full px-3 text-[#6f7f80] hover:bg-[#e4e3e3]/60 hover:text-[#222f30] dark:hover:bg-[#344348]/60 dark:hover:text-[#f5f8f7]"
+                  >
+                    <IconClose className="size-4" />
+                    <span className="text-xs font-medium">Close chat</span>
+                  </Button>
+                </AlertDialogTrigger>
+              </div>
             </div>
-          </div>
 
-          {/* Chat body — fills all remaining space */}
-          <AgentChat
-            key={chatNumber}
-            agent={agent}
-            endpoint={`/api/public/agents/${agent.id}/chat`}
-            onChatComplete={handleChatComplete}
-            agentAvatarGradient={avatarGradient}
-            agentAvatarInitial={avatarInitial}
-            agentLogoUrl={logoUrl}
-            embed={embed}
-            requestHeaders={requestHeaders}
-            onVisitorToken={setVisitorToken}
-          />
+            {/* Chat body — fills all remaining space */}
+            <AgentChat
+              key={chatNumber}
+              agent={agent}
+              endpoint={`/api/public/agents/${agent.id}/chat`}
+              onChatComplete={handleChatComplete}
+              agentAvatarGradient={avatarGradient}
+              agentAvatarInitial={avatarInitial}
+              agentLogoUrl={logoUrl}
+              embed={embed}
+              requestHeaders={requestHeaders}
+              onVisitorToken={setVisitorToken}
+            />
+          </AlertDialog>
         </motion.div>
       )}
     </AnimatePresence>
