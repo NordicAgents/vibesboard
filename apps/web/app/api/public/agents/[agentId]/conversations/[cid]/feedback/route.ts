@@ -39,7 +39,7 @@ export async function POST(
   // status as the GET sibling in ../route.ts. Fails closed: the cookie helper
   // always returns a non-empty id, so a conversation with no externalId (e.g.
   // WhatsApp) never matches.
-  const externalId = await ensureExternalSessionId()
+  const externalId = await ensureExternalSessionId(agentId)
   if (conversation.externalId !== externalId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }

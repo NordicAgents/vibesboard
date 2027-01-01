@@ -145,7 +145,9 @@ export async function POST(
     const tenantId = agent.tenantId!
     const body = await req.json()
     const isEmbed = body.embed === true
-    const externalId = await ensureExternalSessionId({ crossOrigin: isEmbed })
+    const externalId = await ensureExternalSessionId(agentId, {
+      crossOrigin: isEmbed
+    })
     const payload = publicAgentChatRequestSchema.parse({
       ...body,
       externalId
@@ -217,7 +219,7 @@ export async function POST(
     retryHeaders = {
       'x-conversation-id': conversation.id,
       ...(isEmbed
-        ? { [VISITOR_TOKEN_HEADER]: signVisitorToken(externalId) }
+        ? { [VISITOR_TOKEN_HEADER]: signVisitorToken(externalId, agentId) }
         : {})
     }
 

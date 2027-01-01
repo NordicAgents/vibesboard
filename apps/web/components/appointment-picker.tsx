@@ -32,10 +32,19 @@ type Props = {
   agentId: string
   config: NonNullable<PublicAgent['appointments']>
   embed?: boolean
+  requestHeaders?: Record<string, string>
+  onVisitorToken?: (token: string) => void
   disabled: boolean
 }
 
-export function AppointmentPicker({ agentId, config, embed, disabled }: Props) {
+export function AppointmentPicker({
+  agentId,
+  config,
+  embed,
+  disabled,
+  requestHeaders,
+  onVisitorToken
+}: Props) {
   const [open, setOpen] = useState(false)
   const [step, setStep] = useState<Step>('times')
   const [date, setDate] = useState('')
@@ -99,7 +108,7 @@ export function AppointmentPicker({ agentId, config, embed, disabled }: Props) {
         '/api/public/agents/' + agentId + '/appointments',
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { ...requestHeaders, 'Content-Type': 'application/json' },
           body: JSON.stringify({
             ...body,
             embed,
@@ -110,6 +119,8 @@ export function AppointmentPicker({ agentId, config, embed, disabled }: Props) {
       )
       const data = await res.json()
       if (id !== seq.current) return
+      const token = res.headers.get('x-visitor-token')
+      if (token) onVisitorToken?.(token)
       if (!res.ok) {
         if (res.status === 409 && step === 'review') {
           setStep('times')

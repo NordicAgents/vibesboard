@@ -163,7 +163,8 @@ export async function listVisitorBookings(
     .innerJoin(conversations, eq(bookings.conversationId, conversations.id))
     .where(and(
       eq(bookings.tenantId, tenantId), eq(bookings.agentId, agentId),
-      eq(conversations.tenantId, tenantId), eq(conversations.agentId, agentId),
+      // A same-tenant handoff keeps the originating conversation.
+      eq(conversations.tenantId, tenantId),
       eq(conversations.externalId, externalId), inArray(bookings.status, ACTIVE),
     )).orderBy(bookings.startTime)
   return rows.map(({ booking }) => rowToBooking(booking))

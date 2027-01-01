@@ -1,3 +1,4 @@
+import { VISITOR_TOKEN_HEADER, signVisitorToken } from '@/lib/visitor-token'
 import { z } from 'zod'
 import { getAgentById } from '@vibesboard/agents/server'
 import { ensureConversation } from '@vibesboard/agents/conversations'
@@ -65,7 +66,7 @@ export async function POST(
     return fail('Scheduling is unavailable.', 404)
   if (!agent.allowAnonymous && !(await hasValidAccessCookie(agentId)))
     return fail('Sign in to continue.', 403)
-  if (input.action === 'book' && !(await getExternalSessionId()))
+  if (input.action === 'book' && !(await getExternalSessionId(agentId)))
     return fail('Allow cookies and refresh the times before booking.', 403)
   if (
     (input.action === 'slots' ||
@@ -78,7 +79,7 @@ export async function POST(
       'The schedule changed. Reload this page to see the latest times.',
       412
     )
-  const externalId = await ensureExternalSessionId({
+  const externalId = await ensureExternalSessionId(agentId, {
     crossOrigin: body.embed === true
   })
   const tenantId = agent.tenantId
@@ -94,6 +95,14 @@ export async function POST(
   })
   if (!limit.allowed) return fail('Please wait a minute and try again.', 429)
   try {
+    const session =
+      body.embed === true
+        ? {
+            headers: {
+              [VISITOR_TOKEN_HEADER]: signVisitorToken(externalId, agentId)
+            }
+          }
+        : undefined
     const upcoming = async () =>
       (await listVisitorBookings(tenantId, agentId, externalId)).filter(
         b =>
@@ -121,7 +130,10 @@ export async function POST(
         : undefined
     })
     if (input.action === 'list')
-      return Response.json({ appointments: (await upcoming()).map(present) })
+      return Response.json(
+        { appointments: (await upcoming()).map(present) },
+        session
+      )
     if (input.action !== 'cancel') {
       const connection = await getCalendarConnection(tenantId, connectionId)
       if (!connection || connection.status !== 'active')
@@ -137,11 +149,12 @@ export async function POST(
         await provider.checkAvailability({
           ...config,
           date: input.date,
-          durationMinutes
+          durationMinutes,
+          excludeEventId: mine?.externalEventId ?? undefined
         })
       ).filter(s => Date.parse(s.start) > Date.now())
       if (input.action === 'slots')
-        return Response.json({ slots: slots.map(s => s.start) })
+        return Response.json({ slots: slots.map(s => s.start) }, session)
       if (!slots.some(s => s.start === input.start)) return conflict()
     }
     const conversation = await ensureConversation({

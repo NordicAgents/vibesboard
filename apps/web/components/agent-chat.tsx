@@ -538,6 +538,8 @@ export function AgentChat({
           !handoffAgentId &&
           !repliesBlocked && (
             <AppointmentPicker
+              requestHeaders={requestHeaders}
+              onVisitorToken={onVisitorToken}
               agentId={agent.id}
               config={agent.appointments}
               embed={embed}

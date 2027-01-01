@@ -24,7 +24,7 @@ export async function GET(
   }
 
   const tenantId = agent.tenantId!
-  const externalId = await ensureExternalSessionId()
+  const externalId = await ensureExternalSessionId(agentId)
   const conversation = await getConversation(tenantId, agent.id, cid)
 
   if (!conversation || conversation.agentId !== agent.id) {
@@ -44,7 +44,7 @@ export async function PATCH(
   { params }: { params: Promise<{ agentId: string; cid: string }> }
 ) {
   const { agentId, cid } = await params
-  const visitor = await getExternalSessionId()
+  const visitor = await getExternalSessionId(agentId)
   if (!visitor) return new NextResponse('Unauthorized', { status: 401 })
   if ((await req.json().catch(() => null))?.action !== 'close')
     return new NextResponse('Invalid request', { status: 400 })
