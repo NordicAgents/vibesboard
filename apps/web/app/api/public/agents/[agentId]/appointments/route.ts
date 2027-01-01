@@ -1,3 +1,4 @@
+import { isTenantSuspended } from '@vibesboard/adapter-postgres/tenant-status'
 import { VISITOR_TOKEN_HEADER, signVisitorToken } from '@/lib/visitor-token'
 import { z } from 'zod'
 import { getAgentById } from '@vibesboard/agents/server'
@@ -64,6 +65,8 @@ export async function POST(
     !(await isFeatureEnabled(agent.tenantId, 'AGENT_ACTIONS'))
   )
     return fail('Scheduling is unavailable.', 404)
+  if (await isTenantSuspended(agent.tenantId))
+    return fail('This agent is not available right now.', 403)
   if (!agent.allowAnonymous && !(await hasValidAccessCookie(agentId)))
     return fail('Sign in to continue.', 403)
   if (input.action === 'book' && !(await getExternalSessionId(agentId)))
