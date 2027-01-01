@@ -263,7 +263,7 @@ export function ToolsFilesManager({
       await updateAgent({
         tools: [
           ...agent.tools.filter(t => t.type.startsWith('action:')),
-          ...buildToolsPayload({ useWeb: next, fileSearch: false })
+          ...buildToolsPayload({ useWeb: next, fileSearch: toggles.fileSearch })
         ]
       })
     } catch {
@@ -543,6 +543,24 @@ export function ToolsFilesManager({
               </Button>
             )}
           </div>
+          {agent.retrievalStrategy === 'rag' && (
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm">Use uploaded files in replies</span>
+              <Switch
+                aria-label="Use uploaded files in replies"
+                checked={toggles.fileSearch}
+                disabled={isSaving || !canEdit}
+                onCheckedChange={fileSearch => {
+                  void updateAgent({
+                    tools: [
+                      ...agent.tools.filter(t => t.type.startsWith('action:')),
+                      ...buildToolsPayload({ useWeb, fileSearch })
+                    ]
+                  }).catch(() => undefined)
+                }}
+              />
+            </div>
+          )}
           {/* Hidden file input */}
           <input
             ref={fileInputRef}
