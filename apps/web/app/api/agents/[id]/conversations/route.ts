@@ -45,18 +45,7 @@ export async function GET(
     if (view === 'csv') {
       return exportCsv(agent, id, query)
     }
-    const limit = view === 'visitors' ? 5 : 10
-    const page = Number(paramsIn.get('page') ?? 0)
-    if (!Number.isSafeInteger(page) || page < 0 || page > 10000000)
-      return new NextResponse('Invalid page', { status: 400 })
-    return NextResponse.json(
-      await visitorPage(agent.tenantId, id, {
-        query,
-        limit,
-        offset: page * limit
-      }),
-      { headers: { 'Cache-Control': 'private, no-store' } }
-    )
+    return pagedVisitors(agent.tenantId, id, query, view, paramsIn.get('page'))
   }
   const conversations = await listAgentConversations(agent.tenantId, agent.id)
   return NextResponse.json({ conversations })
@@ -93,5 +82,27 @@ async function exportCsv(
       'Content-Disposition': 'attachment; filename="responses.csv"',
       'Cache-Control': 'private, no-store'
     }
+  })
+}
+
+async function pagedVisitors(
+  tenantId: string,
+  agentId: string,
+  query: string,
+  view: 'visitors' | 'responses',
+  pageParam: string | null
+) {
+  const page = Number(pageParam ?? 0)
+  if (!Number.isSafeInteger(page) || page < 0 || page > 10000000) {
+    return new NextResponse('Invalid page', { status: 400 })
+  }
+  const limit = view === 'visitors' ? 5 : 10
+  const result = await visitorPage(tenantId, agentId, {
+    query,
+    limit,
+    offset: page * limit
+  })
+  return NextResponse.json(result, {
+    headers: { 'Cache-Control': 'private, no-store' }
   })
 }
