@@ -389,8 +389,7 @@ export function AgentChatWithLayout({
               }
             />
           </div>
-        ) : (activeTab || wantsEditor || agentPageShell?.isSidebarOpen) &&
-          canEdit ? (
+        ) : agentPageShell?.isSidebarOpen && canEdit ? (
           activeTab === 'editor' ? (
             <div className="h-full bg-[#f7f7f5] dark:bg-[#222f30]">
               <AgentFocusView
@@ -425,6 +424,11 @@ export function AgentChatWithLayout({
               />
             </div>
           )
+        ) : canEdit && agentPageShell && (activeTab || wantsEditor) ? (
+          // Wait for the shell before exposing controls that would be remounted.
+          <div role="status" className="p-6 text-sm text-muted-foreground">
+            Loading agent…
+          </div>
         ) : canEdit ? (
           <AgentAskChat
             agent={agent}
