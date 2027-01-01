@@ -30,9 +30,15 @@ export async function buildAgentContext(
   // agent. This path is reachable anonymously via public chat, so it is the
   // last line before another agent's document could be exfiltrated.
   const tenantId = agent.tenantId ?? ''
-  const safeFileKeys = (agent.fileKeys ?? []).filter(key =>
-    isPermittedAgentFileKey(key, tenantId, agent.id, agent.userId ?? '')
-  )
+  // Only legacy RAG used the File search switch to gate document access.
+  const disabled =
+    agent.retrievalStrategy === 'rag' &&
+    !agent.tools.some(t => t.type === 'builtin:file_search')
+  const safeFileKeys = disabled
+    ? []
+    : (agent.fileKeys ?? []).filter(key =>
+        isPermittedAgentFileKey(key, tenantId, agent.id, agent.userId ?? '')
+      )
 
   const retriever = createRetriever('direct', {
     agentId: agent.id,
@@ -44,7 +50,7 @@ export async function buildAgentContext(
   await retriever.prepare()
   const result = await retriever.build()
 
-  // Legacy settings must neither force nor suppress automatic file access.
+  // Retrieval owns file tools. Never register the legacy executors.
   const tools = agent.tools.filter(
     tool => tool.type !== 'builtin:file_search' && tool.type !== 'builtin:bash'
   )
