@@ -193,6 +193,9 @@ jobs:
             VIBESBOARD_MULTI_TENANT=true
             AUTH_MODE=otp
             EMAIL_PROVIDER=resend
+            ${{ github.ref_name == 'main' && vars.PROD_LEGAL_ENTITY_NAME && format('LEGAL_ENTITY_NAME={0}', vars.PROD_LEGAL_ENTITY_NAME) || '' }}
+            ${{ github.ref_name == 'main' && vars.PROD_LEGAL_CONTACT_EMAIL && format('LEGAL_CONTACT_EMAIL={0}', vars.PROD_LEGAL_CONTACT_EMAIL) || '' }}
+            ${{ github.ref_name == 'main' && vars.PROD_LEGAL_SERVICE_HOST && format('LEGAL_SERVICE_HOST={0}', vars.PROD_LEGAL_SERVICE_HOST) || '' }}
             ${{ vars.OPERATOR_HOSTED_NAME && format('OPERATOR_HOSTED_NAME={0}', vars.OPERATOR_HOSTED_NAME) || '' }}
             ${{ vars.OPERATOR_HOSTED_URL && format('OPERATOR_HOSTED_URL={0}', vars.OPERATOR_HOSTED_URL) || '' }}
             ${{ (github.ref_name == 'dev' || github.ref_name == 'main') && 'S3_ENDPOINT=https://storage.googleapis.com' || '' }}
