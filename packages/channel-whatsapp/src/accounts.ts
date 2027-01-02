@@ -1,3 +1,4 @@
+import { facebookGraph as META_GRAPH_API } from '@vibesboard/utils/meta-graph'
 import { and, eq, desc } from 'drizzle-orm'
 import { uuidv7 } from 'uuidv7'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
@@ -17,8 +18,6 @@ import type {
 } from './types.ts'
 
 type Db = PostgresJsDatabase<typeof schema>
-
-const META_GRAPH_API = 'https://graph.facebook.com/v21.0'
 
 // =====================================================
 // Token Encryption/Decryption
@@ -74,9 +73,7 @@ export async function exchangeCodeForToken(
 /**
  * Debug the user token to extract WABA ID from granular scopes.
  */
-export async function getWABAFromToken(
-  userToken: string
-): Promise<{ wabaId: string }> {
+export async function getWABAsFromToken(userToken: string): Promise<string[]> {
   const appId = process.env.NEXT_PUBLIC_META_APP_ID
   const appSecret = process.env.META_APP_SECRET
 
@@ -98,20 +95,22 @@ export async function getWABAFromToken(
 
   const { data } = (await response.json()) as { data: MetaDebugTokenData }
 
+  if (!data.is_valid || data.app_id !== appId)
+    throw new Error('Please authorize WhatsApp again.')
   // Extract WABA ID from granular scopes
   const messagingScope = data.granular_scopes?.find(
     s => s.scope === 'whatsapp_business_messaging'
   )
-  const wabaId = messagingScope?.target_ids?.[0]
+  const ids = messagingScope?.target_ids
 
-  if (!wabaId) {
+  if (!ids?.length) {
     throw new Error(
       'No WhatsApp Business Account found in authorized scopes. ' +
         'Ensure the user selected a WABA during the signup flow.'
     )
   }
 
-  return { wabaId }
+  return ids
 }
 
 /**
@@ -134,6 +133,10 @@ export async function subscribeToWebhooks(
       `Webhook subscription failed: ${error.error?.message || 'Unknown error'}`
     )
   }
+  if ((await response.json()).success !== true)
+    throw new Error(
+      'Meta did not confirm the message subscription. Check messaging permissions and try again.'
+    )
 }
 
 /**
@@ -141,13 +144,18 @@ export async function subscribeToWebhooks(
  */
 export async function getPhoneNumbers(
   wabaId: string,
-  accessToken: string
+  accessToken: string,
+  after?: string
 ): Promise<PhoneNumberInfo[]> {
-  const response = await fetch(`${META_GRAPH_API}/${wabaId}/phone_numbers`, {
-    headers: {
-      Authorization: `Bearer ${accessToken}`
+  const response = await fetch(
+    `${META_GRAPH_API}/${wabaId}/phone_numbers?fields=id,display_phone_number,verified_name,status,is_on_biz_app` +
+      (after ? '&after=' + encodeURIComponent(after) : ''),
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`
+      }
     }
-  })
+  )
 
   if (!response.ok) {
     const error = await response.json()
@@ -157,6 +165,12 @@ export async function getPhoneNumbers(
   }
 
   const data = await response.json()
+  const cursor = data.paging?.cursors?.after
+  if (data.paging?.next && cursor && cursor !== after)
+    return [
+      ...data.data,
+      ...(await getPhoneNumbers(wabaId, accessToken, cursor))
+    ]
   return data.data || []
 }
 
@@ -182,18 +196,13 @@ export interface CreateAccountRowParams {
   byoaWebhookUrl?: string
 }
 
-async function existsActiveWaba(
-  db: Db,
-  tenantId: string,
-  wabaId: string
-): Promise<boolean> {
+async function existsActivePhone(db: Db, phoneId: string): Promise<boolean> {
   const [row] = await db
     .select({ id: whatsappAccounts.id })
     .from(whatsappAccounts)
     .where(
       and(
-        eq(whatsappAccounts.tenantId, tenantId),
-        eq(whatsappAccounts.wabaId, wabaId),
+        eq(whatsappAccounts.phoneNumberId, phoneId),
         eq(whatsappAccounts.status, 'active')
       )
     )
@@ -313,19 +322,21 @@ export async function updateAccountAssignment(
  */
 export async function findAccountByWabaId(
   wabaId: string,
-  db: Db = getMigrateDb()
+  db: Db = getMigrateDb(),
+  phoneId?: string
 ): Promise<{ account: WhatsAppInboxAccountDocument; tenantId: string } | null> {
-  const [row] = await db
+  const [row, duplicate] = await db
     .select()
     .from(whatsappAccounts)
     .where(
       and(
         eq(whatsappAccounts.wabaId, wabaId),
+        phoneId ? eq(whatsappAccounts.phoneNumberId, phoneId) : undefined,
         eq(whatsappAccounts.status, 'active')
       )
     )
-    .limit(1)
-  return row
+    .limit(2)
+  return row && !duplicate
     ? { account: rowToWhatsappAccount(row), tenantId: row.tenantId }
     : null
 }
@@ -376,37 +387,69 @@ export async function getAccountWithToken(
 // Connect Flows
 // =====================================================
 
-/**
- * Full OAuth account connection flow:
- * 1. Exchange authorization code for user token
- * 2. Debug token to get WABA ID
- * 3. Subscribe to webhooks
- * 4. Get phone numbers
- * 5. Encrypt token and store in Postgres
- */
+export function selectPhone(phones: PhoneNumberInfo[], id?: string) {
+  const phone = id
+    ? phones.find(item => item.id === id)
+    : phones.length === 1
+      ? phones[0]
+      : undefined
+  if (!phone)
+    throw new Error(
+      'Provide the Phone Number ID for the number you want to connect.'
+    )
+  return phone
+}
+export async function discoverAccounts(code: string) {
+  const { access_token: userToken } = await exchangeCodeForToken(code)
+  const ids = await getWABAsFromToken(userToken)
+  const choices = []
+  for (const wabaId of ids) {
+    for (const phone of await getPhoneNumbers(wabaId, userToken)) {
+      choices.push({
+        label: phone.display_phone_number + ' · ' + phone.verified_name,
+        asset: { wabaId, phone, userToken }
+      })
+    }
+  }
+  if (!choices.length)
+    throw new Error('Add a phone number in Meta Business Suite and try again.')
+  return choices
+}
+export type OAuthAsset = Awaited<
+  ReturnType<typeof discoverAccounts>
+>[number]['asset']
 export async function connectOAuthAccount(
-  params: ConnectOAuthParams,
+  params: Omit<ConnectOAuthParams, 'code'> & {
+    asset: OAuthAsset
+    pin?: string
+  },
   db: Db = getMigrateDb()
-): Promise<WhatsAppInboxAccountDocument> {
-  const { access_token: userToken } = await exchangeCodeForToken(params.code)
-  const { wabaId } = await getWABAFromToken(userToken)
+) {
+  const { wabaId, phone, userToken } = params.asset
+  if (await existsActivePhone(db, phone.id)) {
+    throw new Error('This WhatsApp number is already connected.')
+  }
+
   await subscribeToWebhooks(wabaId, userToken)
-
-  const phones = await getPhoneNumbers(wabaId, userToken)
-  if (phones.length === 0) {
-    throw new Error(
-      'No phone numbers found on the WhatsApp Business Account. ' +
-        'Please add a phone number in Meta Business Suite first.'
+  if (phone.status === 'PENDING' && !phone.is_on_biz_app) {
+    if (!params.pin || !/^\d{6}$/.test(params.pin))
+      throw new Error('Choose a six-digit PIN for this WhatsApp number.')
+    const response = await fetch(
+      META_GRAPH_API + '/' + phone.id + '/register',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + userToken,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ messaging_product: 'whatsapp', pin: params.pin })
+      }
     )
+    if (!response.ok || !(await response.json()).success)
+      throw new Error(
+        'Registration failed. Check phone verification and your WhatsApp PIN, then try again.'
+      )
   }
-  const phone = phones[0]
-
-  if (await existsActiveWaba(db, params.tenantId, wabaId)) {
-    throw new Error(
-      'This WhatsApp Business Account is already connected to your workspace.'
-    )
-  }
-
   return createAccountRow(
     {
       tenantId: params.tenantId,
@@ -440,12 +483,10 @@ export async function connectApiKeyAccount(
         'Please verify your WABA ID and access token.'
     )
   }
-  const phone = phones[0]
+  const phone = selectPhone(phones, params.phoneNumberId)
 
-  if (await existsActiveWaba(db, tenantId, wabaId)) {
-    throw new Error(
-      'This WhatsApp Business Account is already connected to your workspace.'
-    )
+  if (await existsActivePhone(db, phone.id)) {
+    throw new Error('This WhatsApp number is already connected.')
   }
 
   await subscribeToWebhooks(wabaId, accessToken)
@@ -491,12 +532,10 @@ export async function connectByoaAccount(
         'Please verify your WABA ID and access token.'
     )
   }
-  const phone = phones[0]
+  const phone = selectPhone(phones, params.phoneNumberId)
 
-  if (await existsActiveWaba(db, tenantId, wabaId)) {
-    throw new Error(
-      'This WhatsApp Business Account is already connected to your workspace.'
-    )
+  if (await existsActivePhone(db, phone.id)) {
+    throw new Error('This WhatsApp number is already connected.')
   }
 
   let webhookSubscribed = false

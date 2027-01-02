@@ -107,6 +107,8 @@ async function validateByoaRequest(accountId: string, request: NextRequest) {
 async function processEntries(entries: any[], account: any, tenantId: string) {
   for (const entry of entries) {
     const pageId = entry.id
+    if (pageId !== account.pageId && pageId !== account.instagramAccountId)
+      continue
 
     for (const event of entry.messaging || []) {
       if (

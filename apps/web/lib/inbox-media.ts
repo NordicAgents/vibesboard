@@ -1,7 +1,13 @@
+import { instagramGraph } from '@vibesboard/utils/meta-graph'
 // Keep binary data in the provider's existing message storage. Never accept a
 // file URL from a mobile client, and never send a page token to a CDN.
 export type Channel = 'whatsapp' | 'instagram'
-type Credentials = { accessToken: string; sender: string; recipient: string }
+type Credentials = {
+  direct?: boolean
+  accessToken: string
+  sender: string
+  recipient: string
+}
 type MediaRef = { ref: string; messageId: string }
 type Kind = 'image' | 'video' | 'audio' | 'document'
 type Media = { type: string; kind: Kind; extension: string; bytes: Buffer }
@@ -179,20 +185,24 @@ async function callGraph(
   transport: typeof fetch,
   endpoint: string,
   accessToken: string,
-  body?: FormData | object
+  body?: FormData | object,
+  direct = false
 ) {
   const multipart = body instanceof FormData
-  const result = await transport(graph + '/' + endpoint, {
-    headers: {
-      Authorization: 'Bearer ' + accessToken,
-      ...(body && !multipart ? { 'Content-Type': 'application/json' } : {})
-    },
-    method: body ? 'POST' : 'GET',
-    body: multipart ? body : body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(30_000),
-    cache: 'no-store',
-    redirect: 'error'
-  })
+  const result = await transport(
+    (direct ? instagramGraph : graph) + '/' + endpoint,
+    {
+      headers: {
+        Authorization: 'Bearer ' + accessToken,
+        ...(body && !multipart ? { 'Content-Type': 'application/json' } : {})
+      },
+      method: body ? 'POST' : 'GET',
+      body: multipart ? body : body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(30_000),
+      cache: 'no-store',
+      redirect: 'error'
+    }
+  )
   if (!result.ok) throw providerError()
   return result.json()
 }
@@ -240,13 +250,20 @@ export async function sendMedia(
     transport,
     sender + '/message_attachments',
     accessToken,
-    form
+    form,
+    account.direct
   )
   if (typeof attachment_id !== 'string' || !attachment_id) throw providerError()
-  const result = await callGraph(transport, sender + '/messages', accessToken, {
-    recipient: { id: recipient },
-    message: { attachment: { type: media.kind, payload: { attachment_id } } }
-  })
+  const result = await callGraph(
+    transport,
+    sender + '/messages',
+    accessToken,
+    {
+      recipient: { id: recipient },
+      message: { attachment: { type: media.kind, payload: { attachment_id } } }
+    },
+    account.direct
+  )
   if (typeof result.message_id !== 'string' || !result.message_id)
     throw providerError()
   return { messageId: result.message_id, ref: attachment_id }
@@ -310,7 +327,9 @@ export async function fetchMedia(
   const result = await callGraph(
     transport,
     encodeURIComponent(media.messageId) + '?fields=attachments',
-    accessToken
+    accessToken,
+    undefined,
+    account.direct
   )
   const item = result.attachments?.data?.[0]
   const address =

@@ -20,6 +20,7 @@ export interface ConnectApiKeyParams {
   tenantId: string
   accessToken: string
   wabaId: string
+  phoneNumberId?: string
   userId: string
 }
 
@@ -30,6 +31,7 @@ export interface ConnectByoaParams {
   accessToken: string
   webhookVerifyToken: string
   wabaId: string
+  phoneNumberId?: string
   userId: string
 }
 
@@ -52,6 +54,8 @@ export interface SendReplyParams {
 }
 
 export interface PhoneNumberInfo {
+  status?: string
+  is_on_biz_app?: boolean
   id: string
   display_phone_number: string
   verified_name: string

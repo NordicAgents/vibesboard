@@ -1,3 +1,4 @@
+import { facebookGraph as META_GRAPH_API } from '@vibesboard/utils/meta-graph'
 import { and, eq, desc, lt, sql } from 'drizzle-orm'
 import { uuidv7 } from 'uuidv7'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
@@ -5,30 +6,30 @@ import * as schema from '@vibesboard/adapter-postgres/schema'
 import { getMigrateDb } from '@vibesboard/adapter-postgres/client'
 import {
   whatsappMessages,
-  whatsappConversations,
+  whatsappConversations
 } from '@vibesboard/adapter-postgres/schema'
 import {
   getOrCreateConversation,
   getConversation,
-  isWithinMessageWindow,
+  isWithinMessageWindow
 } from './conversations.ts'
 import { getAccountWithToken } from './accounts.ts'
 import { rowToWhatsappMessage } from './db.ts'
 import type {
   WhatsAppInboxMessageDocument,
-  InboxMessageStatus,
+  InboxMessageStatus
 } from '@vibesboard/contracts'
 import type { StoreInboundParams, SendReplyParams } from './types.ts'
 
 type Db = PostgresJsDatabase<typeof schema>
-const META_GRAPH_API = 'https://graph.facebook.com/v21.0'
+
 const WINDOW_MS = 24 * 60 * 60 * 1000
 const statusOrder: Record<string, number> = {
   received: 0,
   sent: 1,
   delivered: 2,
   read: 3,
-  failed: 4,
+  failed: 4
 }
 
 interface PersistInboundArgs {
@@ -53,7 +54,7 @@ export async function persistInboundMessage(
   a: PersistInboundArgs,
   db: Db = getMigrateDb()
 ): Promise<WhatsAppInboxMessageDocument> {
-  return db.transaction(async (tx) => {
+  return db.transaction(async tx => {
     const [row] = await tx
       .insert(whatsappMessages)
       .values({
@@ -69,7 +70,7 @@ export async function persistInboundMessage(
         caption: a.caption ?? null,
         direction: 'inbound',
         status: 'received',
-        timestampOriginal: a.timestampOriginal,
+        timestampOriginal: a.timestampOriginal
       })
       .returning()
     await tx
@@ -81,7 +82,7 @@ export async function persistInboundMessage(
         ...(a.contactName ? { contactProfileName: a.contactName } : {}),
         windowExpiresAt: new Date(Date.now() + WINDOW_MS),
         status: 'open',
-        updatedAt: new Date(),
+        updatedAt: new Date()
       })
       .where(eq(whatsappConversations.id, a.conversationId))
     return rowToWhatsappMessage(row)
@@ -110,7 +111,7 @@ export async function persistOutboundMessage(
   a: PersistOutboundArgs,
   db: Db = getMigrateDb()
 ): Promise<WhatsAppInboxMessageDocument> {
-  return db.transaction(async (tx) => {
+  return db.transaction(async tx => {
     const [row] = await tx
       .insert(whatsappMessages)
       .values({
@@ -127,7 +128,7 @@ export async function persistOutboundMessage(
         status: 'sent',
         timestampOriginal: a.timestampOriginal,
         sentBy: a.sentBy ?? null,
-        sentByAgentName: a.sentByAgentName ?? null,
+        sentByAgentName: a.sentByAgentName ?? null
       })
       .returning()
     await tx
@@ -135,7 +136,7 @@ export async function persistOutboundMessage(
       .set({
         lastMessageAt: a.timestampOriginal,
         lastMessagePreview: a.text.slice(0, 100),
-        updatedAt: new Date(),
+        updatedAt: new Date()
       })
       .where(eq(whatsappConversations.id, a.conversationId))
     return rowToWhatsappMessage(row)
@@ -212,7 +213,7 @@ export async function storeInboundMessage(
       timestampOriginal: message.timestamp
         ? new Date(parseInt(message.timestamp) * 1000)
         : new Date(),
-      contactName,
+      contactName
     },
     db
   )
@@ -252,14 +253,14 @@ export async function sendReply(
       method: 'POST',
       headers: {
         Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
+        'Content-Type': 'application/json'
       },
       body: JSON.stringify({
         messaging_product: 'whatsapp',
         to: phone,
         type: 'text',
-        text: { body: text },
-      }),
+        text: { body: text }
+      })
     }
   )
 
@@ -284,7 +285,7 @@ export async function sendReply(
       text,
       timestampOriginal: new Date(),
       sentBy: userId,
-      sentByAgentName,
+      sentByAgentName
     },
     db
   )
@@ -305,7 +306,7 @@ export async function listMessages(
   if (!convo) return []
   const conds = [
     eq(whatsappMessages.tenantId, tenantId),
-    eq(whatsappMessages.conversationId, convo.id),
+    eq(whatsappMessages.conversationId, convo.id)
   ]
   if (before)
     conds.push(lt(whatsappMessages.timestampOriginal, new Date(before)))
@@ -314,7 +315,10 @@ export async function listMessages(
     .from(whatsappMessages)
     .where(and(...conds))
     // Limit from the newest end, then present this page chronologically.
-    .orderBy(desc(whatsappMessages.timestampOriginal), desc(whatsappMessages.id))
+    .orderBy(
+      desc(whatsappMessages.timestampOriginal),
+      desc(whatsappMessages.id)
+    )
     .limit(limit)
   return rows.reverse().map(rowToWhatsappMessage)
 }
@@ -357,17 +361,19 @@ export async function findMedia(
   tenantId: string,
   conversationId: string,
   messageId: string,
-  db: Db = getMigrateDb(),
+  db: Db = getMigrateDb()
 ) {
   const messages = whatsappMessages
   const [row] = await db
     .select({ ref: messages.mediaUrl, messageId: messages.waMessageId })
     .from(messages)
-    .where(and(
-      eq(messages.tenantId, tenantId),
-      eq(messages.conversationId, conversationId),
-      eq(messages.id, messageId),
-    ))
+    .where(
+      and(
+        eq(messages.tenantId, tenantId),
+        eq(messages.conversationId, conversationId),
+        eq(messages.id, messageId)
+      )
+    )
     .limit(1)
   return row?.ref ? { ref: row.ref, messageId: row.messageId } : null
 }

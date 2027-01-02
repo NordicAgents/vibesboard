@@ -1,3 +1,7 @@
+import {
+  facebookGraph as META_GRAPH_API,
+  instagramGraph
+} from '@vibesboard/utils/meta-graph'
 import { and, eq, desc, lt, sql } from 'drizzle-orm'
 import { uuidv7 } from 'uuidv7'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
@@ -5,30 +9,30 @@ import * as schema from '@vibesboard/adapter-postgres/schema'
 import { getMigrateDb } from '@vibesboard/adapter-postgres/client'
 import {
   instagramMessages,
-  instagramConversations,
+  instagramConversations
 } from '@vibesboard/adapter-postgres/schema'
 import {
   getOrCreateConversation,
   getConversation,
-  isWithinMessageWindow,
+  isWithinMessageWindow
 } from './conversations.ts'
 import { getAccountWithToken } from './accounts.ts'
 import { rowToInstagramMessage } from './db.ts'
 import type {
   InstagramInboxMessageDocument,
-  InboxMessageStatus,
+  InboxMessageStatus
 } from '@vibesboard/contracts'
 import type { StoreInboundParams, SendReplyParams } from './types.ts'
 
 type Db = PostgresJsDatabase<typeof schema>
-const META_GRAPH_API = 'https://graph.facebook.com/v21.0'
+
 const WINDOW_MS = 24 * 60 * 60 * 1000
 const statusOrder: Record<string, number> = {
   received: 0,
   sent: 1,
   delivered: 2,
   read: 3,
-  failed: 4,
+  failed: 4
 }
 
 interface PersistInboundArgs {
@@ -54,7 +58,7 @@ export async function persistInboundMessage(
   a: PersistInboundArgs,
   db: Db = getMigrateDb()
 ): Promise<InstagramInboxMessageDocument> {
-  return db.transaction(async (tx) => {
+  return db.transaction(async tx => {
     const [row] = await tx
       .insert(instagramMessages)
       .values({
@@ -70,7 +74,7 @@ export async function persistInboundMessage(
         caption: a.caption ?? null,
         direction: 'inbound',
         status: 'received',
-        timestampOriginal: a.timestampOriginal,
+        timestampOriginal: a.timestampOriginal
       })
       .returning()
     await tx
@@ -83,7 +87,7 @@ export async function persistInboundMessage(
         ...(a.contactUsername ? { contactUsername: a.contactUsername } : {}),
         windowExpiresAt: new Date(Date.now() + WINDOW_MS),
         status: 'open',
-        updatedAt: new Date(),
+        updatedAt: new Date()
       })
       .where(eq(instagramConversations.id, a.conversationId))
     return rowToInstagramMessage(row)
@@ -112,7 +116,7 @@ export async function persistOutboundMessage(
   a: PersistOutboundArgs,
   db: Db = getMigrateDb()
 ): Promise<InstagramInboxMessageDocument> {
-  return db.transaction(async (tx) => {
+  return db.transaction(async tx => {
     const [row] = await tx
       .insert(instagramMessages)
       .values({
@@ -129,7 +133,7 @@ export async function persistOutboundMessage(
         status: 'sent',
         timestampOriginal: a.timestampOriginal,
         sentBy: a.sentBy ?? null,
-        sentByAgentName: a.sentByAgentName ?? null,
+        sentByAgentName: a.sentByAgentName ?? null
       })
       .returning()
     await tx
@@ -137,7 +141,7 @@ export async function persistOutboundMessage(
       .set({
         lastMessageAt: a.timestampOriginal,
         lastMessagePreview: a.text.slice(0, 100),
-        updatedAt: new Date(),
+        updatedAt: new Date()
       })
       .where(eq(instagramConversations.id, a.conversationId))
     return rowToInstagramMessage(row)
@@ -222,7 +226,7 @@ export async function storeInboundMessage(
       mediaUrl,
       timestampOriginal: new Date(),
       contactName,
-      contactUsername,
+      contactUsername
     },
     db
   )
@@ -256,16 +260,21 @@ export async function sendReply(
   )
 
   // Send via Meta Graph API (Instagram Messaging)
-  const response = await fetch(`${META_GRAPH_API}/me/messages`, {
+  const endpoint = account.scopes?.includes(
+    'instagram_business_manage_messages'
+  )
+    ? instagramGraph + '/' + account.instagramAccountId + '/messages'
+    : META_GRAPH_API + '/me/messages'
+  const response = await fetch(endpoint, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
+      'Content-Type': 'application/json'
     },
     body: JSON.stringify({
       recipient: { id: contactIgsid },
-      message: { text },
-    }),
+      message: { text }
+    })
   })
 
   if (!response.ok) {
@@ -289,7 +298,7 @@ export async function sendReply(
       text,
       timestampOriginal: new Date(),
       sentBy: userId,
-      sentByAgentName,
+      sentByAgentName
     },
     db
   )
@@ -310,7 +319,7 @@ export async function listMessages(
   if (!convo) return []
   const conds = [
     eq(instagramMessages.tenantId, tenantId),
-    eq(instagramMessages.conversationId, convo.id),
+    eq(instagramMessages.conversationId, convo.id)
   ]
   if (before)
     conds.push(lt(instagramMessages.timestampOriginal, new Date(before)))
@@ -319,7 +328,10 @@ export async function listMessages(
     .from(instagramMessages)
     .where(and(...conds))
     // Limit from the newest end, then present this page chronologically.
-    .orderBy(desc(instagramMessages.timestampOriginal), desc(instagramMessages.id))
+    .orderBy(
+      desc(instagramMessages.timestampOriginal),
+      desc(instagramMessages.id)
+    )
     .limit(limit)
   return rows.reverse().map(rowToInstagramMessage)
 }
@@ -362,17 +374,19 @@ export async function findMedia(
   tenantId: string,
   conversationId: string,
   messageId: string,
-  db: Db = getMigrateDb(),
+  db: Db = getMigrateDb()
 ) {
   const messages = instagramMessages
   const [row] = await db
     .select({ ref: messages.mediaUrl, messageId: messages.igMessageId })
     .from(messages)
-    .where(and(
-      eq(messages.tenantId, tenantId),
-      eq(messages.conversationId, conversationId),
-      eq(messages.id, messageId),
-    ))
+    .where(
+      and(
+        eq(messages.tenantId, tenantId),
+        eq(messages.conversationId, conversationId),
+        eq(messages.id, messageId)
+      )
+    )
     .limit(1)
   return row?.ref ? { ref: row.ref, messageId: row.messageId } : null
 }

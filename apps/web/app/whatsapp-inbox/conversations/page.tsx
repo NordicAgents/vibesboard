@@ -78,7 +78,15 @@ export default function WhatsAppInboxConversationsPage() {
         // depending on it would refetch the account list every time the user
         // switched accounts, purely to decide a first-run default.
         if (active.length > 0) {
-          setSelectedAccountId(prev => prev || active[0].id)
+          const requested = new URLSearchParams(window.location.search).get(
+            'account'
+          )
+          setSelectedAccountId(
+            prev =>
+              prev ||
+              active.find((a: InboxAccount) => a.id === requested)?.id ||
+              active[0].id
+          )
         }
       })
       .catch(() => {})
@@ -282,7 +290,7 @@ export default function WhatsAppInboxConversationsPage() {
           {/* Search + filter */}
           <div className="space-y-2 border-b border-border p-3">
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 placeholder="Search conversations..."
                 value={search}

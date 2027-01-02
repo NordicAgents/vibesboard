@@ -1,4 +1,8 @@
-import { and, eq, desc } from 'drizzle-orm'
+import {
+  facebookGraph as META_GRAPH_API,
+  instagramGraph
+} from '@vibesboard/utils/meta-graph'
+import { and, eq, desc, or, lt, arrayContains } from 'drizzle-orm'
 import { uuidv7 } from 'uuidv7'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import * as schema from '@vibesboard/adapter-postgres/schema'
@@ -16,8 +20,6 @@ import type {
 } from './types.ts'
 
 type Db = PostgresJsDatabase<typeof schema>
-
-const META_GRAPH_API = 'https://graph.facebook.com/v21.0'
 
 // =====================================================
 // Token Encryption/Decryption
@@ -189,6 +191,10 @@ export async function subscribeToWebhooks(
       `Webhook subscription failed: ${error.error?.message || 'Unknown error'}`
     )
   }
+  if ((await response.json()).success !== true)
+    throw new Error(
+      'Meta did not confirm the message subscription. Check messaging permissions and try again.'
+    )
 }
 
 // =====================================================
@@ -216,7 +222,6 @@ export interface CreateAccountRowParams {
 
 async function existsActiveInstagramAccount(
   db: Db,
-  tenantId: string,
   instagramAccountId: string
 ): Promise<boolean> {
   const [row] = await db
@@ -224,7 +229,6 @@ async function existsActiveInstagramAccount(
     .from(instagramAccounts)
     .where(
       and(
-        eq(instagramAccounts.tenantId, tenantId),
         eq(instagramAccounts.instagramAccountId, instagramAccountId),
         eq(instagramAccounts.status, 'active')
       )
@@ -370,17 +374,20 @@ export async function findAccountByPageId(
   account: InstagramInboxAccountDocument
   tenantId: string
 } | null> {
-  const [row] = await db
+  const [row, duplicate] = await db
     .select()
     .from(instagramAccounts)
     .where(
       and(
-        eq(instagramAccounts.pageId, pageId),
+        or(
+          eq(instagramAccounts.instagramAccountId, pageId),
+          eq(instagramAccounts.pageId, pageId)
+        ),
         eq(instagramAccounts.status, 'active')
       )
     )
-    .limit(1)
-  return row
+    .limit(2)
+  return row && !duplicate
     ? { account: rowToInstagramAccount(row), tenantId: row.tenantId }
     : null
 }
@@ -434,20 +441,9 @@ export async function getAccountWithToken(
 // Connect Flows
 // =====================================================
 
-/**
- * Full OAuth account connection flow:
- * 1. Exchange authorization code for short-lived user token
- * 2. Exchange for long-lived user token
- * 3. Get page access token + Instagram Business Account info
- * 4. Subscribe page to webhooks
- * 5. Encrypt page token and store in Postgres
- */
-export async function connectOAuthAccount(
-  params: ConnectOAuthParams,
-  db: Db = getMigrateDb()
-): Promise<InstagramInboxAccountDocument> {
+export async function discoverAccounts(code: string) {
   // 1. Exchange code for short-lived user access token
-  const { access_token: shortToken } = await exchangeCodeForToken(params.code)
+  const { access_token: shortToken } = await exchangeCodeForToken(code)
 
   // 2. Exchange for long-lived user token
   const longLivedToken = await exchangeForLongLivedToken(shortToken)
@@ -471,36 +467,25 @@ export async function connectOAuthAccount(
 
   const pagesData = await pagesResponse.json()
   const pages = pagesData.data || []
+  let paging = pagesData.paging
+  while (paging?.next && paging.cursors?.after) {
+    const next = await fetch(
+      META_GRAPH_API +
+        '/me/accounts?fields=id,name,access_token&after=' +
+        encodeURIComponent(paging.cursors.after),
+      { headers: { Authorization: 'Bearer ' + longLivedToken } }
+    )
+    if (!next.ok) throw new Error('Could not load all Pages. Please try again.')
+    const batch = await next.json()
+    pages.push(...batch.data)
+    paging = batch.paging
+  }
 
   if (pages.length === 0) {
     throw new Error(
       'No Facebook Pages found. Please ensure your account has at least one Facebook Page.'
     )
   }
-
-  // Find the first page with an Instagram Business Account
-  let selectedPage: any = null
-  let igAccount: InstagramAccountInfo | null = null
-
-  for (const page of pages) {
-    try {
-      igAccount = await getInstagramAccountForPage(page.id, page.access_token)
-      selectedPage = page
-      break
-    } catch {
-      // This page doesn't have an IG account linked, try next
-      continue
-    }
-  }
-
-  if (!selectedPage || !igAccount) {
-    throw new Error(
-      'No Facebook Page with a linked Instagram Business Account was found. ' +
-        'Please link an Instagram Business or Creator account to a Facebook Page in Meta Business Suite.'
-    )
-  }
-
-  const pageToken = selectedPage.access_token
 
   // 4. Get the Facebook app-scoped user ID (needed for Meta data deletion callback)
   let metaUserId: string | undefined
@@ -516,14 +501,47 @@ export async function connectOAuthAccount(
     // Non-critical — continue without storing Meta user ID
   }
 
+  const choices = []
+  for (const page of pages as {
+    id: string
+    name: string
+    access_token: string
+  }[]) {
+    if (!page.access_token) continue
+    try {
+      const igAccount = await getInstagramAccountForPage(
+        page.id,
+        page.access_token
+      )
+      choices.push({
+        label: '@' + igAccount.username + ' · ' + page.name,
+        asset: { igAccount, selectedPage: page, metaUserId }
+      })
+    } catch {
+      continue
+    }
+  }
+  if (!choices.length)
+    throw new Error(
+      'Link a professional Instagram account to a Facebook Page and grant Page access, then try again.'
+    )
+  return choices
+}
+export type OAuthAsset = Awaited<
+  ReturnType<typeof discoverAccounts>
+>[number]['asset']
+export async function connectOAuthAccount(
+  params: Omit<ConnectOAuthParams, 'code'> & { asset: OAuthAsset },
+  db: Db = getMigrateDb()
+) {
+  const { igAccount, selectedPage, metaUserId } = params.asset
+  const pageToken = selectedPage.access_token
   // 5. Subscribe page to webhooks
   await subscribeToWebhooks(selectedPage.id, pageToken)
 
   // 6. Check for duplicate Instagram account
-  if (await existsActiveInstagramAccount(db, params.tenantId, igAccount.id)) {
-    throw new Error(
-      'This Instagram account is already connected to your workspace.'
-    )
+  if (await existsActiveInstagramAccount(db, igAccount.id)) {
+    throw new Error('This Instagram account is already connected.')
   }
 
   // 7. Encrypt token and store
@@ -539,6 +557,7 @@ export async function connectOAuthAccount(
         'instagram_basic',
         'instagram_manage_messages',
         'pages_manage_metadata',
+        'pages_show_list',
         'pages_messaging'
       ],
       connectedBy: params.userId,
@@ -565,10 +584,8 @@ export async function connectApiKeyAccount(
   const igAccount = await getInstagramAccountForPage(pageId, accessToken)
 
   // 2. Check for duplicate Instagram account
-  if (await existsActiveInstagramAccount(db, tenantId, igAccount.id)) {
-    throw new Error(
-      'This Instagram account is already connected to your workspace.'
-    )
+  if (await existsActiveInstagramAccount(db, igAccount.id)) {
+    throw new Error('This Instagram account is already connected.')
   }
 
   // 3. Get page name
@@ -651,10 +668,8 @@ export async function connectByoaAccount(
   const igAccount = await getInstagramAccountForPage(pageId, accessToken)
 
   // 2. Check for duplicate Instagram account
-  if (await existsActiveInstagramAccount(db, tenantId, igAccount.id)) {
-    throw new Error(
-      'This Instagram account is already connected to your workspace.'
-    )
+  if (await existsActiveInstagramAccount(db, igAccount.id)) {
+    throw new Error('This Instagram account is already connected.')
   }
 
   // 3. Get page name
@@ -725,4 +740,125 @@ export async function connectByoaAccount(
     },
     db
   )
+}
+
+// Instagram Login uses Instagram user credentials, not Facebook Page tokens.
+export async function connectDirectInstagram(
+  params: ConnectOAuthParams & { redirectUri: string },
+  db: Db = getMigrateDb()
+) {
+  const client_id = process.env.NEXT_PUBLIC_INSTAGRAM_APP_ID
+  const client_secret = process.env.INSTAGRAM_APP_SECRET
+  if (!client_id || !client_secret)
+    throw new Error('Instagram Login unavailable')
+  const short = await fetch('https://api.instagram.com/oauth/access_token', {
+    method: 'POST',
+    body: new URLSearchParams({
+      client_id,
+      client_secret,
+      grant_type: 'authorization_code',
+      redirect_uri: params.redirectUri,
+      code: params.code
+    })
+  })
+  const { access_token, user_id } = await short.json()
+  if (!short.ok || !access_token) throw new Error('Authorization failed')
+  const long = await fetch(
+    'https://graph.instagram.com/access_token?' +
+      new URLSearchParams({
+        grant_type: 'ig_exchange_token',
+        client_secret,
+        access_token
+      }),
+    { cache: 'no-store' }
+  )
+  const { access_token: token } = await long.json()
+  if (!long.ok || !token) throw new Error('Token exchange failed')
+  const headers = { Authorization: 'Bearer ' + token }
+  const profile = await fetch(
+    instagramGraph + '/me?fields=id,user_id,username',
+    { headers, cache: 'no-store' }
+  )
+  const info = await profile.json()
+  const id = String(info.user_id || info.id)
+  if (!profile.ok || !/^\d+$/.test(id) || !info.username)
+    throw new Error('Professional Instagram account required')
+  if (await existsActiveInstagramAccount(db, id))
+    throw new Error('Already connected')
+  const sub = await fetch(
+    instagramGraph + '/' + id + '/subscribed_apps?subscribed_fields=messages',
+    { method: 'POST', headers }
+  )
+  if (!sub.ok || !(await sub.json()).success)
+    throw new Error('Subscription failed')
+  return createAccountRow(
+    {
+      tenantId: params.tenantId,
+      connectedBy: params.userId,
+      instagramAccountId: id,
+      pageId: id,
+      pageName: info.username,
+      instagramUsername: info.username,
+      accessTokenEncrypted: encryptToken(token),
+      connectionMethod: 'oauth',
+      metaUserId: String(info.id || user_id || id),
+      webhookSubscribed: true,
+      scopes: ['instagram_business_basic', 'instagram_business_manage_messages']
+    },
+    db
+  )
+}
+
+// Called weekly. A failed refresh leaves the existing credential intact.
+export async function refreshInstagramLogins(db: Db = getMigrateDb()) {
+  const rows = await db
+    .select({
+      id: instagramAccounts.id,
+      credential: instagramAccounts.accessTokenEncrypted
+    })
+    .from(instagramAccounts)
+    .where(
+      and(
+        eq(instagramAccounts.status, 'active'),
+        arrayContains(instagramAccounts.scopes, [
+          'instagram_business_manage_messages'
+        ]),
+        lt(instagramAccounts.connectedAt, new Date(Date.now() - 86400000))
+      )
+    )
+  let failed = 0
+  for (let start = 0; start < rows.length; start += 5) {
+    await Promise.all(
+      rows.slice(start, start + 5).map(async row => {
+        try {
+          const query = new URLSearchParams({
+            grant_type: 'ig_refresh_token',
+            access_token: decryptToken(row.credential)
+          })
+          const res = await fetch(
+            'https://graph.instagram.com/refresh_access_token?' + query,
+            { cache: 'no-store', signal: AbortSignal.timeout(10000) }
+          )
+          const data = await res.json()
+          if (!res.ok || !data.access_token) throw new Error('Refresh failed')
+          await db
+            .update(instagramAccounts)
+            .set({
+              accessTokenEncrypted: encryptToken(data.access_token),
+              updatedAt: new Date()
+            })
+            .where(
+              and(
+                eq(instagramAccounts.id, row.id),
+                eq(instagramAccounts.status, 'active'),
+                eq(instagramAccounts.accessTokenEncrypted, row.credential)
+              )
+            )
+        } catch {
+          failed++
+        }
+      })
+    )
+  }
+  return { checked: rows.length, failed }
 }

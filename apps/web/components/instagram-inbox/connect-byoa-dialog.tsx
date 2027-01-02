@@ -160,7 +160,14 @@ export function ConnectByoaDialog({
 
       const data = await res.json()
       setWebhookUrl(data.byoaWebhookUrl)
-      toast.success('Instagram account connected via BYOA!')
+      if (data.webhookSubscribed)
+        toast.success(
+          'Account saved. Register the webhook URL in your Meta app.'
+        )
+      else
+        toast.error(
+          'Account saved. Check your permissions and subscribe to messages in your Meta app.'
+        )
       onSuccess?.()
     } catch (err: any) {
       setError(err.message || 'Failed to connect account')
@@ -241,7 +248,7 @@ export function ConnectByoaDialog({
               </div>
             </div>
 
-            <div className="bg-bg-hover/50 space-y-2 rounded-lg border border-border p-3 text-sm text-text-secondary">
+            <div className="space-y-2 rounded-lg border border-border bg-bg-hover/50 p-3 text-sm text-text-secondary">
               <p className="font-medium text-text-primary">Next steps:</p>
               <ol className="list-inside list-decimal space-y-1">
                 <li>Open your Meta App Dashboard</li>
@@ -276,7 +283,7 @@ export function ConnectByoaDialog({
           <button
             type="button"
             onClick={() => setShowGuide(!showGuide)}
-            className="bg-bg-hover/50 flex w-full items-center justify-between rounded-lg border border-border px-3 py-2 text-left text-sm font-medium text-text-primary transition-colors hover:bg-bg-hover"
+            className="flex w-full items-center justify-between rounded-lg border border-border bg-bg-hover/50 px-3 py-2 text-left text-sm font-medium text-text-primary transition-colors hover:bg-bg-hover"
           >
             <span>How do I set this up?</span>
             {showGuide ? (
@@ -291,7 +298,7 @@ export function ConnectByoaDialog({
               <ol className="space-y-3">
                 {SETUP_STEPS.map((step, i) => (
                   <li key={i} className="flex gap-3">
-                    <span className="bg-accent-orange/10 flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-accent-orange">
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-orange/10 text-xs font-semibold text-accent-orange">
                       {i + 1}
                     </span>
                     <div className="space-y-1">
