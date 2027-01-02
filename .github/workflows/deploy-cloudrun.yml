@@ -139,6 +139,10 @@ jobs:
             NEXT_PUBLIC_APP_URL=${{ github.ref_name == 'main' && secrets.PROD_NEXT_PUBLIC_APP_URL || secrets.STAGING_NEXT_PUBLIC_APP_URL }}
             NEXT_PUBLIC_AUTH_GOOGLE=${{ github.ref_name == 'main' && secrets.PROD_NEXT_PUBLIC_AUTH_GOOGLE || secrets.STAGING_NEXT_PUBLIC_AUTH_GOOGLE }}
             NEXT_PUBLIC_META_APP_ID=${{ github.ref_name == 'main' && secrets.PROD_NEXT_PUBLIC_META_APP_ID || secrets.STAGING_NEXT_PUBLIC_META_APP_ID }}
+            NEXT_PUBLIC_WHATSAPP_LOGIN_CONFIG_ID=${{ github.ref_name == 'main' && secrets.PROD_NEXT_PUBLIC_WHATSAPP_LOGIN_CONFIG_ID || secrets.STAGING_NEXT_PUBLIC_WHATSAPP_LOGIN_CONFIG_ID }}
+            NEXT_PUBLIC_INSTAGRAM_LOGIN_CONFIG_ID=${{ github.ref_name == 'main' && secrets.PROD_NEXT_PUBLIC_INSTAGRAM_LOGIN_CONFIG_ID || secrets.STAGING_NEXT_PUBLIC_INSTAGRAM_LOGIN_CONFIG_ID }}
+            NEXT_PUBLIC_INSTAGRAM_APP_ID=${{ github.ref_name == 'main' && secrets.PROD_NEXT_PUBLIC_INSTAGRAM_APP_ID || secrets.STAGING_NEXT_PUBLIC_INSTAGRAM_APP_ID }}
+            NEXT_PUBLIC_WHATSAPP_COEXISTENCE=${{ github.ref_name == 'main' && secrets.PROD_NEXT_PUBLIC_WHATSAPP_COEXISTENCE || secrets.STAGING_NEXT_PUBLIC_WHATSAPP_COEXISTENCE }}
             NEXT_PUBLIC_FB_LOGIN_CONFIG_ID=${{ github.ref_name == 'main' && secrets.PROD_NEXT_PUBLIC_FB_LOGIN_CONFIG_ID || secrets.STAGING_NEXT_PUBLIC_FB_LOGIN_CONFIG_ID }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -189,6 +193,9 @@ jobs:
             VIBESBOARD_MULTI_TENANT=true
             AUTH_MODE=otp
             EMAIL_PROVIDER=resend
+            ${{ github.ref_name == 'main' && vars.PROD_LEGAL_ENTITY_NAME && format('LEGAL_ENTITY_NAME={0}', vars.PROD_LEGAL_ENTITY_NAME) || '' }}
+            ${{ github.ref_name == 'main' && vars.PROD_LEGAL_CONTACT_EMAIL && format('LEGAL_CONTACT_EMAIL={0}', vars.PROD_LEGAL_CONTACT_EMAIL) || '' }}
+            ${{ github.ref_name == 'main' && vars.PROD_LEGAL_SERVICE_HOST && format('LEGAL_SERVICE_HOST={0}', vars.PROD_LEGAL_SERVICE_HOST) || '' }}
             ${{ vars.OPERATOR_HOSTED_NAME && format('OPERATOR_HOSTED_NAME={0}', vars.OPERATOR_HOSTED_NAME) || '' }}
             ${{ vars.OPERATOR_HOSTED_URL && format('OPERATOR_HOSTED_URL={0}', vars.OPERATOR_HOSTED_URL) || '' }}
             ${{ (github.ref_name == 'dev' || github.ref_name == 'main') && 'S3_ENDPOINT=https://storage.googleapis.com' || '' }}
@@ -204,6 +211,7 @@ jobs:
             CRON_SECRET=${{ github.ref_name == 'main' && 'cron-secret-prod:latest' || 'cron-secret-staging:latest' }}
             WHATSAPP_INBOX_VERIFY_TOKEN=${{ github.ref_name == 'main' && 'whatsapp-inbox-verify-token-prod:latest' || 'whatsapp-inbox-verify-token-staging:latest' }}
             INSTAGRAM_INBOX_VERIFY_TOKEN=${{ github.ref_name == 'main' && 'instagram-inbox-verify-token-prod:latest' || 'instagram-inbox-verify-token-staging:latest' }}
+            ${{ vars.INSTAGRAM_DIRECT_LOGIN == 'true' && (github.ref_name == 'main' && 'INSTAGRAM_APP_SECRET=instagram-app-secret-prod:latest' || 'INSTAGRAM_APP_SECRET=instagram-app-secret-staging:latest') || '' }}
             META_APP_SECRET=${{ github.ref_name == 'main' && 'meta-app-secret-prod:latest' || 'meta-app-secret-staging:latest' }}
             RESEND_API_KEY=${{ github.ref_name == 'main' && 'resend-api-key-prod:latest' || 'resend-api-key-staging:latest' }}
             GOOGLE_CALENDAR_CLIENT_ID=${{ github.ref_name == 'main' && 'google-calendar-client-id-prod:latest' || 'google-calendar-client-id-staging:latest' }}

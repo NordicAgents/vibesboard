@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 
 /**
  * One obvious way to connect a channel, with the developer methods behind a
- * toggle. Without a one-click method, the others are shown directly.
+ * toggle, even when only manual credentials are configured.
  */
 export function ConnectOptions({
   primary,
@@ -20,7 +20,7 @@ export function ConnectOptions({
   return (
     <div className="flex flex-wrap items-center justify-center gap-2">
       {primary}
-      {primary && (
+      {others && (
         <Button
           type="button"
           variant="link"
@@ -28,10 +28,10 @@ export function ConnectOptions({
           aria-expanded={showOthers}
           onClick={() => setShowOthers(value => !value)}
         >
-          Other ways to connect
+          Advanced settings
         </Button>
       )}
-      {(!primary || showOthers) && others}
+      {showOthers && others}
     </div>
   )
 }

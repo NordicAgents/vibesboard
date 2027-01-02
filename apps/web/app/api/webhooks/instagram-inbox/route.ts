@@ -40,11 +40,15 @@ export async function POST(request: NextRequest) {
 
     // Verify Meta webhook signature
     const signature = request.headers.get('x-hub-signature-256')
-    const appSecret = process.env.META_APP_SECRET
+    const secrets = [
+      process.env.META_APP_SECRET,
+      process.env.INSTAGRAM_APP_SECRET
+    ]
     if (
-      !appSecret ||
       !signature ||
-      !verifyWebhookSignature(rawBody, signature, appSecret)
+      !secrets.some(
+        secret => secret && verifyWebhookSignature(rawBody, signature, secret)
+      )
     ) {
       console.error('[Instagram Inbox] Invalid webhook signature')
       return NextResponse.json({ error: 'Invalid signature' }, { status: 403 })

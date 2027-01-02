@@ -1,5 +1,6 @@
 'use client'
 
+import { graphVersion } from '@vibesboard/utils/meta-graph'
 import Script from 'next/script'
 import { createContext, useContext, useState, useCallback } from 'react'
 
@@ -71,7 +72,7 @@ export function FacebookSDKProvider({
         appId,
         cookie: true,
         xfbml: false,
-        version: 'v21.0'
+        version: graphVersion
       })
       setIsLoaded(true)
       setIsLoading(false)
@@ -93,7 +94,7 @@ export function FacebookSDKProvider({
       <Script
         src="https://connect.facebook.net/en_US/sdk.js"
         strategy="lazyOnload"
-        onLoad={handleLoad}
+        onReady={handleLoad}
         onError={handleError}
       />
       {children}

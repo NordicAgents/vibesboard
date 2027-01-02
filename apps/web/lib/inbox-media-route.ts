@@ -41,6 +41,7 @@ async function credentials({
   }
   const { account, accessToken } = await instagramAccount(tenantId, accountId)
   return {
+    direct: account.scopes?.includes('instagram_business_manage_messages'),
     sender: account.pageId,
     from: account.pageId,
     recipient: contactId,

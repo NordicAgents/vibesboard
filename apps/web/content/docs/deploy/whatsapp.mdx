@@ -44,23 +44,21 @@ flags aren't just a UI convenience.
 
 ## Connect a WhatsApp Business Account
 
-Open **WhatsApp Inbox → Accounts** in the app. Three connection methods are
-available, gated by the flags above. All three end up in the same place: a
-row in the tenant's account list with an encrypted access token.
+Open **Channels → WhatsApp → Connect WhatsApp**. Sign in with Facebook, approve business access and confirm your number. For a pending Cloud API number, choose a six-digit registration PIN and save it securely. Select manual replies or an agent. Send a new message from another number to test delivery. Use **Set up & test** to check an existing account.
+
+**Advanced settings** contains API key and BYOA. Provide the Phone Number ID when a business has several numbers.
 
 ### Meta OAuth (embedded signup)
 
-The **Connect WhatsApp** button drives Meta's Facebook Login for Business
-embedded signup flow in a popup (via the Facebook JS SDK), then exchanges the
-returned authorization code for a token, discovers the WABA from the token's
-granted scopes, subscribes your app to the WABA's webhooks, and reads its
-phone number — all server-side in `connectOAuthAccount`.
+Configure WhatsApp Embedded Signup with `whatsapp_business_messaging`, `whatsapp_business_management` and the business access required by your Meta configuration. Subscribe the WhatsApp Business Account webhook to `messages`. The server lists the authorized numbers and connects only the one confirmed by the customer.
+
+If Meta has enabled coexistence for your deployment, build with `NEXT_PUBLIC_WHATSAPP_COEXISTENCE=true` to offer **Keep using the WhatsApp Business app**. Eligibility depends on Meta. The app skips registration for numbers reported as using the Business app. This option does not import historical conversations.
 
 This requires your own Meta App to be configured for the deployment:
 
 ```bash
 NEXT_PUBLIC_META_APP_ID=<your Meta App ID>
-NEXT_PUBLIC_FB_LOGIN_CONFIG_ID=<your Facebook Login for Business config ID>
+NEXT_PUBLIC_WHATSAPP_LOGIN_CONFIG_ID=<your Facebook Login for Business config ID>
 META_APP_SECRET=<your Meta App secret>
 ```
 
@@ -167,7 +165,7 @@ Secret (`500`).
 | `WHATSAPP_INBOX_VERIFY_TOKEN`    | Shared webhook (OAuth / API key accounts)            | Value Meta echoes back on `GET` webhook verification                                                                                                                |
 | `META_APP_SECRET`                | Shared webhook signature check; OAuth token exchange | Secret of the deployment's own Meta App                                                                                                                             |
 | `NEXT_PUBLIC_META_APP_ID`        | OAuth connect button                                 | Public Meta App ID, used client-side to init the Facebook SDK                                                                                                       |
-| `NEXT_PUBLIC_FB_LOGIN_CONFIG_ID` | OAuth connect button                                 | Facebook Login for Business configuration ID                                                                                                                        |
+| `NEXT_PUBLIC_FB_LOGIN_CONFIG_ID` | OAuth connect button                                 | Fallback when NEXT_PUBLIC_WHATSAPP_LOGIN_CONFIG_ID is unset                                                                                                         |
 | `NEXT_PUBLIC_APP_URL`            | BYOA connect                                         | Used to build the per-account BYOA webhook URL; `http:` is upgraded to `https:`                                                                                     |
 | `ENCRYPTION_KEY`                 | All connection methods                               | Encrypts the stored access token (and, for BYOA, the App Secret and verify token) at rest — see [security and credentials](/docs/platform/security-and-credentials) |
 

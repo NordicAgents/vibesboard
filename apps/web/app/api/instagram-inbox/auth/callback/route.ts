@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/auth/route-handler'
 import { isFeatureEnabled } from '@vibesboard/policy/features'
 import { getActiveTenant } from '@/lib/tenant-context'
-import { connectOAuthAccount } from '@vibesboard/channel-instagram/accounts'
+import { issueChoice, readChoice } from '@/lib/channel-choice'
+import {
+  connectOAuthAccount,
+  discoverAccounts,
+  type OAuthAsset
+} from '@vibesboard/channel-instagram/accounts'
 import { trackActivity } from '@/lib/activity'
 
 export const runtime = 'nodejs'
@@ -11,7 +16,7 @@ export const runtime = 'nodejs'
  * POST — Exchange OAuth authorization code for an access token
  * and connect the Instagram Business Account.
  *
- * Body: { code: string }
+ * Discover with { tenantId, code }, then confirm with { tenantId, ticket }.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -34,21 +39,23 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { code } = body
-
-    if (!code || typeof code !== 'string') {
+    const owner = { tenantId, userId: authResult.user.id, channel: 'instagram' }
+    if (body.tenantId !== tenantId)
       return NextResponse.json(
-        { error: 'Authorization code is required' },
+        { error: 'Workspace changed. Refresh and retry.' },
         { status: 400 }
       )
+    if (typeof body.code === 'string' && body.code) {
+      const options = await discoverAccounts(body.code)
+      return NextResponse.json({
+        choices: options.map(({ label, asset }) => ({
+          label,
+          ticket: issueChoice(owner, asset)
+        }))
+      })
     }
-
-    const account = await connectOAuthAccount({
-      tenantId,
-      code,
-      userId: authResult.user.id
-    })
-
+    const asset = readChoice<OAuthAsset>(body.ticket, owner)
+    const account = await connectOAuthAccount({ ...owner, asset })
     await trackActivity({
       action: 'channel.connected',
       userId: authResult.user.id,

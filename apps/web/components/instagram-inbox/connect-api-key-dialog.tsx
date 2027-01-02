@@ -105,7 +105,12 @@ export function ConnectApiKeyDialog({
         throw new Error(data.error || 'Failed to connect account')
       }
 
-      toast.success('Instagram account connected!')
+      if ((await res.json()).webhookSubscribed)
+        toast.success('Instagram account connected!')
+      else
+        toast.error(
+          'Account saved. Check your Page messaging permissions and webhook subscription.'
+        )
       setAccessToken('')
       setPageId('')
       onOpenChange(false)
@@ -132,7 +137,7 @@ export function ConnectApiKeyDialog({
           <button
             type="button"
             onClick={() => setShowGuide(!showGuide)}
-            className="bg-bg-hover/50 flex w-full items-center justify-between rounded-lg border border-border px-3 py-2 text-left text-sm font-medium text-text-primary transition-colors hover:bg-bg-hover"
+            className="flex w-full items-center justify-between rounded-lg border border-border bg-bg-hover/50 px-3 py-2 text-left text-sm font-medium text-text-primary transition-colors hover:bg-bg-hover"
           >
             <span>How do I get these values?</span>
             {showGuide ? (
@@ -147,7 +152,7 @@ export function ConnectApiKeyDialog({
               <ol className="space-y-3">
                 {SETUP_STEPS.map((step, i) => (
                   <li key={i} className="flex gap-3">
-                    <span className="bg-accent-orange/10 flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-accent-orange">
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-orange/10 text-xs font-semibold text-accent-orange">
                       {i + 1}
                     </span>
                     <div className="space-y-1">

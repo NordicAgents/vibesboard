@@ -76,7 +76,8 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const appSecret = process.env.META_APP_SECRET
+    const appSecret =
+      process.env.META_APP_SECRET || process.env.INSTAGRAM_APP_SECRET
     if (!appSecret) {
       console.error('[Data Deletion] META_APP_SECRET not configured')
       return NextResponse.json(
@@ -85,7 +86,10 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const data = parseSignedRequest(signedRequest, appSecret)
+    const data =
+      parseSignedRequest(signedRequest, appSecret) ??
+      (process.env.INSTAGRAM_APP_SECRET &&
+        parseSignedRequest(signedRequest, process.env.INSTAGRAM_APP_SECRET))
     if (!data) {
       return NextResponse.json(
         { error: 'Invalid signed_request' },
