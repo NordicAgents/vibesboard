@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.1.0](https://github.com/NordicAgents/vibesboard/compare/v1.0.0...v1.1.0) (2027-01-01)
+
+
+### Features
+
+* **agents:** release dashboard, retrieval and booking improvements ([#374](https://github.com/NordicAgents/vibesboard/issues/374)) ([8da11d7](https://github.com/NordicAgents/vibesboard/commit/8da11d7b69d5ff0fccba252430de538277656b7a))
+* **agents:** simplify agent creation, conversations, booking and retrieval ([#373](https://github.com/NordicAgents/vibesboard/issues/373)) ([c84085f](https://github.com/NordicAgents/vibesboard/commit/c84085fc840bacaf08c987cf18e2277750d7560c))
+* **app:** simpler UX, self-host mode and platform admin tools ([#365](https://github.com/NordicAgents/vibesboard/issues/365)) ([1dc0023](https://github.com/NordicAgents/vibesboard/commit/1dc0023e9e1bb313d4498a7098d45025d1c28fd4))
+* **auth:** sign in with email codes on web and mobile ([#369](https://github.com/NordicAgents/vibesboard/issues/369)) ([6ee605b](https://github.com/NordicAgents/vibesboard/commit/6ee605be74431b04d325f7c1d1bcd03ade74e891))
+* **mobile:** add Android and iOS apps and workspace APIs ([#348](https://github.com/NordicAgents/vibesboard/issues/348)) ([b984268](https://github.com/NordicAgents/vibesboard/commit/b984268c6a86df331f5c3a3d5e755fe297b959d2))
+
+
+### Bug Fixes
+
+* **appointments:** prevent access to suspended workspaces ([#375](https://github.com/NordicAgents/vibesboard/issues/375)) ([cb08151](https://github.com/NordicAgents/vibesboard/commit/cb081515ff86ee5281491d703e90ea717a0b9be3))
+* **chat:** make basic chat, booking and alerts reliable ([#367](https://github.com/NordicAgents/vibesboard/issues/367)) ([de592f5](https://github.com/NordicAgents/vibesboard/commit/de592f511d2b93166293c756f60ff528e4679560))
+* **ci:** repair minio and undici vulnerabilities, update dependabot packages ([#339](https://github.com/NordicAgents/vibesboard/issues/339)) ([038c996](https://github.com/NordicAgents/vibesboard/commit/038c996887db978aea7d7a50048f026b18842866))
+* **deps:** clear audit findings and fix chat math and prices ([#350](https://github.com/NordicAgents/vibesboard/issues/350)) ([d540aa8](https://github.com/NordicAgents/vibesboard/commit/d540aa88f45dbd47c29cba32bdc7ac327aecbcfd))
+* **deps:** clear Trivy CRITICAL/HIGH findings and restore DOCX import ([#349](https://github.com/NordicAgents/vibesboard/issues/349)) ([feac457](https://github.com/NordicAgents/vibesboard/commit/feac457998cf56e8608e5aab064e1605d504fd9c))
+* **deps:** use Bun for Dependabot updates ([#309](https://github.com/NordicAgents/vibesboard/issues/309)) ([62fd260](https://github.com/NordicAgents/vibesboard/commit/62fd26051c4bd5be58103cce7fde78fc01f20e2a))
+* **knowledge:** preserve existing RAG file access choices ([#376](https://github.com/NordicAgents/vibesboard/issues/376)) ([db68421](https://github.com/NordicAgents/vibesboard/commit/db68421a256fdc71c65125a5b858c2b2d0ce3dc6))
+* preserve widget retries and exclude the original appointment on reschedule ([#371](https://github.com/NordicAgents/vibesboard/issues/371)) ([a4629f6](https://github.com/NordicAgents/vibesboard/commit/a4629f6eef80d10127d6ed0f91d1670e78600c32))
+* **security:** harden public repository controls ([#302](https://github.com/NordicAgents/vibesboard/issues/302)) ([4c2ba91](https://github.com/NordicAgents/vibesboard/commit/4c2ba91e2b461c466904652171eadca9aa8ef4c8))
+* **tenancy:** always confirm membership of the active workspace ([#366](https://github.com/NordicAgents/vibesboard/issues/366)) ([ebc4da3](https://github.com/NordicAgents/vibesboard/commit/ebc4da3bc9a79a998a3aa5ff4ffae45eb440cdfd))
+* **web:** improve agent builder and landing UX ([#311](https://github.com/NordicAgents/vibesboard/issues/311)) ([ecb7e75](https://github.com/NordicAgents/vibesboard/commit/ecb7e75a7b00b11158b5a833d9e09583ac9024b2))
+
 ## 1.0.0 (2026-08-23)
 
 
