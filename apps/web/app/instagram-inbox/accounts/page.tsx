@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
+import Link from 'next/link'
+import { ArrowLeft } from 'lucide-react'
 import { PageHeader } from '@/components/ui/page-header'
 import { EmptyState } from '@/components/ui/empty-state'
 import { DataTable } from '@/components/ui/data-table'
@@ -280,6 +282,13 @@ export default function InstagramInboxAccountsPage() {
   return (
     <FacebookSDKProvider>
       <div className="container max-w-5xl py-6">
+        <Link
+          className="mb-5 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+          href="/channels"
+        >
+          <ArrowLeft className="size-4" />
+          Channels
+        </Link>
         <PageHeader
           title="Instagram Accounts"
           description="Connect your Instagram Business Account via Meta to manage conversations."

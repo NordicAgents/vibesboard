@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { MessageWindowIndicator } from './message-window-indicator'
@@ -22,6 +23,7 @@ import type {
 } from '@vibesboard/contracts'
 
 interface MessageThreadProps {
+  readOnly?: boolean
   tenantId: string
   accountId: string
   conversation: WhatsAppInboxConversationDocument
@@ -54,6 +56,7 @@ function StatusIcon({ status }: { status: string }) {
 }
 
 export function MessageThread({
+  readOnly = false,
   defaultAgentId,
   tenantId,
   accountId,
@@ -144,7 +147,7 @@ export function MessageThread({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {hasAgent && !agentHandedOff && (
+          {!readOnly && hasAgent && !agentHandedOff && (
             <Button
               variant="ghost"
               size="sm"
@@ -164,7 +167,7 @@ export function MessageThread({
               )}
             </Button>
           )}
-          {agentHandedOff && (
+          {!readOnly && agentHandedOff && (
             <Button
               variant="ghost"
               size="sm"
@@ -204,7 +207,7 @@ export function MessageThread({
                 className={cn(
                   'max-w-[70%] rounded-2xl px-4 py-2',
                   msg.direction === 'outbound'
-                    ? 'bg-accent-orange/10 rounded-br-md text-foreground'
+                    ? 'rounded-br-md bg-accent-orange/10 text-foreground'
                     : 'rounded-bl-md bg-secondary text-foreground'
                 )}
               >
@@ -214,7 +217,7 @@ export function MessageThread({
                     {msg.sentByAgentName || 'AI Agent'}
                   </span>
                 )}
-                <p className="whitespace-pre-wrap text-sm">
+                <p className="text-sm whitespace-pre-wrap">
                   {msg.text || `[${msg.type}]`}
                 </p>
                 <div
@@ -239,7 +242,7 @@ export function MessageThread({
       </div>
 
       {/* Handoff banner */}
-      {agentHandedOff && (
+      {!readOnly && agentHandedOff && (
         <div className="flex items-center justify-between border-t border-amber-200 bg-amber-50 px-4 py-2">
           <p className="text-xs text-amber-800">
             AI Agent handed off this conversation.
@@ -259,18 +262,27 @@ export function MessageThread({
 
       {/* Input area */}
       <div className="border-t border-border p-4">
-        {windowOpen ? (
+        {readOnly ? (
+          <Link
+            href="/channels"
+            className="block text-center text-sm underline"
+          >
+            Reconnect to reply
+          </Link>
+        ) : windowOpen ? (
           <div className="flex items-end gap-2">
             <Textarea
               value={text}
               onChange={e => setText(e.target.value)}
               onKeyDown={handleKeyDown}
+              aria-label="Reply"
               placeholder="Type a message..."
               className="max-h-32 min-h-[44px] resize-none"
               rows={1}
               disabled={sending}
             />
             <Button
+              aria-label="Send message"
               onClick={handleSend}
               disabled={!text.trim() || sending}
               size="icon"

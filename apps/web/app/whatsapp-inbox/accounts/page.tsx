@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
+import Link from 'next/link'
+import { ArrowLeft } from 'lucide-react'
 import { PageHeader } from '@/components/ui/page-header'
 import { EmptyState } from '@/components/ui/empty-state'
 import { DataTable } from '@/components/ui/data-table'
@@ -47,6 +49,13 @@ interface InboxAccount {
 export default function WhatsAppInboxAccountsPage() {
   const [tenantId, setTenantId] = useState<string | null>(null)
   const [setup, setSetup] = useState<string | null>(null)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.has('setup')) {
+      setSetup(params.get('setup'))
+      window.history.replaceState(null, '', window.location.pathname)
+    }
+  }, [])
   const [accounts, setAccounts] = useState<InboxAccount[]>([])
   const [loading, setLoading] = useState(true)
   const [disconnectId, setDisconnectId] = useState<string | null>(null)
@@ -241,6 +250,13 @@ export default function WhatsAppInboxAccountsPage() {
   return (
     <FacebookSDKProvider>
       <div className="container max-w-5xl py-6">
+        <Link
+          className="mb-5 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+          href="/channels"
+        >
+          <ArrowLeft className="size-4" />
+          Channels
+        </Link>
         <PageHeader
           title="WhatsApp Accounts"
           description="Connect your WhatsApp Business Account via Meta to manage conversations."

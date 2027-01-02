@@ -12,6 +12,7 @@ import {
 import { useFacebookSDK } from './whatsapp-inbox/facebook-sdk-provider'
 import toast from 'react-hot-toast'
 import Link from 'next/link'
+import { inboxLink } from '@/lib/channel-navigation'
 
 type Channel = 'whatsapp' | 'instagram'
 type Choice = { label: string; ticket: string; needsPin?: boolean }
@@ -216,7 +217,7 @@ export function FinishSetup({
       })
       .catch(() =>
         toast.error(
-          'Could not load agents. You can assign one later in the inbox.'
+          'Could not load agents. You can assign one later in Channels.'
         )
       )
   }, [tenantId])
@@ -300,9 +301,7 @@ export function FinishSetup({
               </p>
             )}
             <Button asChild>
-              <Link href={'/' + channel + '-inbox/conversations?account=' + id}>
-                Open inbox
-              </Link>
+              <Link href={inboxLink(channel, id)}>Open inbox</Link>
             </Button>
           </>
         ) : (
@@ -323,7 +322,7 @@ export function FinishSetup({
             <p className="text-sm text-muted-foreground">
               {agent
                 ? 'The selected agent will start replying automatically when you continue.'
-                : 'You can enable automatic replies later in the inbox.'}
+                : 'You can enable automatic replies later in Channels.'}
             </p>
             <Button disabled={busy} onClick={save}>
               {busy ? 'Saving…' : 'Save and test'}
