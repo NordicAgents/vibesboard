@@ -319,9 +319,15 @@ describe('instagram accounts (pg)', () => {
       // return the owning tenant id.
       const found = await findAccountByPageId('page-scope', adminDb)
       expect(found?.tenantId).toBe(tenantId)
+      // Meta sends the Instagram professional account ID in entry.id even
+      // when the account was authorized through its distinct Facebook Page.
+      const inbound = await findAccountByPageId('ig-scope', adminDb)
+      expect(inbound?.tenantId).toBe(tenantId)
+      expect(inbound?.account.id).toBe(created.id)
       // findAccountByPageId ignores disconnected accounts.
       await disconnectInboxAccount(tenantId, created.id, adminDb)
       expect(await findAccountByPageId('page-scope', adminDb)).toBe(null)
+      expect(await findAccountByPageId('ig-scope', adminDb)).toBe(null)
     })
   })
 
