@@ -65,6 +65,7 @@ export function ConnectApiKeyDialog({
   onSuccess
 }: ConnectApiKeyDialogProps) {
   const [accessToken, setAccessToken] = useState('')
+  const [phoneNumberId, setPhoneNumberId] = useState('')
   const [wabaId, setWabaId] = useState('')
   const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -91,7 +92,8 @@ export function ConnectApiKeyDialog({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           accessToken: accessToken.trim(),
-          wabaId: wabaId.trim()
+          wabaId: wabaId.trim(),
+          phoneNumberId: phoneNumberId.trim()
         })
       })
 
@@ -103,6 +105,7 @@ export function ConnectApiKeyDialog({
       toast.success('WhatsApp Business Account connected!')
       setAccessToken('')
       setWabaId('')
+      setPhoneNumberId('')
       onOpenChange(false)
       onSuccess?.()
     } catch (err: any) {
@@ -127,7 +130,7 @@ export function ConnectApiKeyDialog({
           <button
             type="button"
             onClick={() => setShowGuide(!showGuide)}
-            className="bg-bg-hover/50 flex w-full items-center justify-between rounded-lg border border-border px-3 py-2 text-left text-sm font-medium text-text-primary transition-colors hover:bg-bg-hover"
+            className="flex w-full items-center justify-between rounded-lg border border-border bg-bg-hover/50 px-3 py-2 text-left text-sm font-medium text-text-primary transition-colors hover:bg-bg-hover"
           >
             <span>How do I get these values?</span>
             {showGuide ? (
@@ -142,7 +145,7 @@ export function ConnectApiKeyDialog({
               <ol className="space-y-3">
                 {SETUP_STEPS.map((step, i) => (
                   <li key={i} className="flex gap-3">
-                    <span className="bg-accent-orange/10 flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-accent-orange">
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-orange/10 text-xs font-semibold text-accent-orange">
                       {i + 1}
                     </span>
                     <div className="space-y-1">
@@ -196,6 +199,16 @@ export function ConnectApiKeyDialog({
               Found in Business Settings &gt; WhatsApp Accounts
             </p>
           </div>
+          <label className="block space-y-2 text-sm">
+            Phone Number ID (required for multiple numbers)
+            <Input
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={phoneNumberId}
+              onChange={e => setPhoneNumberId(e.target.value)}
+              disabled={connecting}
+            />
+          </label>
 
           <div className="space-y-2">
             <Label htmlFor="access-token">System User Access Token</Label>

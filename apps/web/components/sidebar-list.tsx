@@ -116,6 +116,13 @@ export async function SidebarList({ userId }: SidebarListProps) {
         )}
       </div>
 
+      {(whatsappInboxEnabled || instagramInboxEnabled) && (
+        <div className="px-2">
+          <InboxNavLink href="/channels" icon={LinkIcon}>
+            Channels
+          </InboxNavLink>
+        </div>
+      )}
       {whatsappInboxEnabled && (
         <div className="space-y-2 border-t border-[#e4e3e3] py-4 dark:border-[#344348]">
           <div className="flex items-center justify-between px-4">

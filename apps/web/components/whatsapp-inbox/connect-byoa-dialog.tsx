@@ -86,6 +86,7 @@ export function ConnectByoaDialog({
   const [metaAppSecret, setMetaAppSecret] = useState('')
   const [accessToken, setAccessToken] = useState('')
   const [webhookVerifyToken, setWebhookVerifyToken] = useState('')
+  const [phoneNumberId, setPhoneNumberId] = useState('')
   const [wabaId, setWabaId] = useState('')
   const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -100,6 +101,7 @@ export function ConnectByoaDialog({
     setAccessToken('')
     setWebhookVerifyToken('')
     setWabaId('')
+    setPhoneNumberId('')
     setError(null)
     setWebhookUrl(null)
     setCopied(false)
@@ -149,7 +151,8 @@ export function ConnectByoaDialog({
           metaAppSecret: metaAppSecret.trim(),
           accessToken: accessToken.trim(),
           webhookVerifyToken: webhookVerifyToken.trim(),
-          wabaId: wabaId.trim()
+          wabaId: wabaId.trim(),
+          phoneNumberId: phoneNumberId.trim()
         })
       })
 
@@ -160,7 +163,14 @@ export function ConnectByoaDialog({
 
       const data = await res.json()
       setWebhookUrl(data.byoaWebhookUrl)
-      toast.success('WhatsApp Business Account connected via BYOA!')
+      if (data.webhookSubscribed)
+        toast.success(
+          'Account saved. Register the webhook URL in your Meta app.'
+        )
+      else
+        toast.error(
+          'Account saved. Check your permissions and subscribe to messages in your Meta app.'
+        )
       onSuccess?.()
     } catch (err: any) {
       setError(err.message || 'Failed to connect account')
@@ -241,7 +251,7 @@ export function ConnectByoaDialog({
               </div>
             </div>
 
-            <div className="bg-bg-hover/50 space-y-2 rounded-lg border border-border p-3 text-sm text-text-secondary">
+            <div className="space-y-2 rounded-lg border border-border bg-bg-hover/50 p-3 text-sm text-text-secondary">
               <p className="font-medium text-text-primary">Next steps:</p>
               <ol className="list-inside list-decimal space-y-1">
                 <li>Open your Meta App Dashboard</li>
@@ -276,7 +286,7 @@ export function ConnectByoaDialog({
           <button
             type="button"
             onClick={() => setShowGuide(!showGuide)}
-            className="bg-bg-hover/50 flex w-full items-center justify-between rounded-lg border border-border px-3 py-2 text-left text-sm font-medium text-text-primary transition-colors hover:bg-bg-hover"
+            className="flex w-full items-center justify-between rounded-lg border border-border bg-bg-hover/50 px-3 py-2 text-left text-sm font-medium text-text-primary transition-colors hover:bg-bg-hover"
           >
             <span>How do I set this up?</span>
             {showGuide ? (
@@ -291,7 +301,7 @@ export function ConnectByoaDialog({
               <ol className="space-y-3">
                 {SETUP_STEPS.map((step, i) => (
                   <li key={i} className="flex gap-3">
-                    <span className="bg-accent-orange/10 flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-accent-orange">
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-orange/10 text-xs font-semibold text-accent-orange">
                       {i + 1}
                     </span>
                     <div className="space-y-1">
@@ -406,6 +416,16 @@ export function ConnectByoaDialog({
               Found in Business Settings &gt; WhatsApp Accounts
             </p>
           </div>
+          <label className="block space-y-2 text-sm">
+            Phone Number ID (required for multiple numbers)
+            <Input
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={phoneNumberId}
+              onChange={e => setPhoneNumberId(e.target.value)}
+              disabled={connecting}
+            />
+          </label>
 
           {error && <p className="text-sm text-red-600">{error}</p>}
 

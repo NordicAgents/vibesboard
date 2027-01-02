@@ -7,18 +7,11 @@ description: 'Connect an agent to Instagram Direct Messages.'
 
 Vibesboard can connect to an Instagram professional account and route its Direct Messages through the same inbox and agent-handoff model as WhatsApp. Messages arrive over a Meta webhook, are stored per-tenant in Postgres, and can be answered manually from the inbox UI or automatically by an assigned agent. This is implemented in `packages/channel-instagram` and the `/instagram-inbox` app routes — everything below is grounded in that code.
 
-<Callout type="note">
-  Instagram DMs only work with an Instagram **Business or Creator** account that
-  is linked to a Facebook Page. A personal Instagram account cannot be connected
-  — the connect flow looks up the Page's linked `instagram_business_account` via
-  the Meta Graph API and fails if there isn't one.
-</Callout>
-
 ## Requirements
 
-- A Meta developer App with Instagram messaging permissions (`instagram_basic`, `instagram_manage_messages`, `pages_manage_metadata`, and, for OAuth, `pages_messaging`).
-- An Instagram Business/Creator account linked to a Facebook Page you (or, for BYOA, your customer) administer.
-- The feature enabled for the workspace — see below.
+Use an Instagram Business or Creator account. Open **Channels → Instagram → Connect Instagram**. Approve access, choose manual replies or an agent, then send a new DM from another account. **Set up & test** repeats the check. API key and BYOA are under **Advanced settings**.
+
+Direct Instagram Login works without a linked Facebook Page. Facebook Login, API key and BYOA require a linked Page and access to manage it.
 
 ## Enable the feature
 
@@ -38,30 +31,17 @@ Only the connection methods whose flag is enabled show up as buttons on the Inst
 
 ## Connecting an account
 
-There are three connect methods, each hitting its own route under `/api/instagram-inbox/auth/`. All three validate the account by fetching the Facebook Page's linked Instagram Business Account before storing anything, and all three attempt to subscribe the Page to the `messages` webhook field. Connecting requires only a signed-in workspace member with an active tenant (`requireAuth`); disconnecting or permanently deleting an account requires a tenant admin (`requireTenantAdmin`).
+### Direct Instagram Login
 
-### OAuth (Meta Login)
+Set `NEXT_PUBLIC_INSTAGRAM_APP_ID` before building the web app and `INSTAGRAM_APP_SECRET` on the server. Use the Instagram credentials from the Instagram API setup. Set `NEXT_PUBLIC_APP_URL` to your public HTTPS origin. Register `/api/instagram-inbox/auth/direct` on that origin as the exact OAuth redirect URI. Request `instagram_business_basic` and `instagram_business_manage_messages`. Configure the Instagram webhook below for `messages`. The app uses a ten-minute login cookie bound to the workspace and member.
 
-This is the flow behind the **Connect Instagram** button (`components/instagram-inbox/connect-instagram-button.tsx`). It uses the Facebook JS SDK's `FB.login()` with a Facebook Login for Business `config_id` — not a manually built OAuth redirect URL.
+Schedule a weekly POST to `/api/cron/instagram-refresh` with the server's `CRON_SECRET` in the `x-cron-secret` header. Monitor non-2xx responses for token refresh failures. On Cloud Run set the repository variable `INSTAGRAM_DIRECT_LOGIN=true` to mount the corresponding `instagram-app-secret-staging` or `instagram-app-secret-prod` secret. Configure the matching public app ID for each build.
 
-<Steps>
-<Step title="Configure the Meta App">
-  Set `NEXT_PUBLIC_META_APP_ID`, `NEXT_PUBLIC_FB_LOGIN_CONFIG_ID`, and `META_APP_SECRET` (see [Environment variables](#environment-variables)).
-</Step>
-<Step title="User clicks Connect Instagram">
-  The Facebook SDK opens a login popup and returns an authorization `code`.
-</Step>
-<Step title="Code is exchanged server-side">
-  The client POSTs `{ "code": "..." }` to `/api/instagram-inbox/auth/callback`, which calls `connectOAuthAccount`:
-  1. Exchanges `code` for a short-lived user token, then a long-lived (~60 day) user token.
-  2. Lists the user's Facebook Pages and picks the **first** one with a linked Instagram Business Account — there is no page picker if the user manages more than one Page with a linked IG account.
-  3. Fetches that Page's access token and Instagram account info.
-  4. Subscribes the Page to the `messages` webhook field.
-  5. Encrypts the Page token with `ENCRYPTION_KEY` and stores the account row.
-</Step>
-</Steps>
+### Facebook Login for Business
 
-The stored scopes for an OAuth connection are `instagram_basic`, `instagram_manage_messages`, `pages_manage_metadata`, `pages_messaging`.
+When the direct login ID is unset, configure `NEXT_PUBLIC_META_APP_ID`, `NEXT_PUBLIC_INSTAGRAM_LOGIN_CONFIG_ID` and `META_APP_SECRET`. The shared `NEXT_PUBLIC_FB_LOGIN_CONFIG_ID` still works as a fallback. Configure `instagram_basic`, `instagram_manage_messages`, `pages_show_list`, `pages_manage_metadata` and `pages_messaging` for the Page flow.
+
+The server exchanges the authorization code, lists eligible Pages and returns encrypted choices. Confirm the linked account within ten minutes. The server subscribes the selected Page to messages and saves its encrypted access token.
 
 ### API Key
 
@@ -127,12 +107,12 @@ Assigning an agent lets it answer DMs without a human in the loop:
 
 Platform-connected accounts (OAuth and API Key) share one webhook endpoint; BYOA accounts each get their own.
 
-| Method | Route                                            | Purpose                                                                                                                            |
-| ------ | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/api/webhooks/instagram-inbox`                  | Meta's verification handshake — checks `hub.verify_token` against `INSTAGRAM_INBOX_VERIFY_TOKEN` and echoes `hub.challenge`        |
-| `POST` | `/api/webhooks/instagram-inbox`                  | Inbound messages, delivery receipts, read receipts. Signature-verified with `META_APP_SECRET` via the `X-Hub-Signature-256` header |
-| `GET`  | `/api/webhooks/instagram-inbox/byoa/[accountId]` | Verification for a specific BYOA account, checked against that account's own stored verify token                                   |
-| `POST` | `/api/webhooks/instagram-inbox/byoa/[accountId]` | Inbound events for that BYOA account, signature-verified with that account's own App Secret                                        |
+| Method | Route                                            | Purpose                                                                                                                                                      |
+| ------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET`  | `/api/webhooks/instagram-inbox`                  | Meta's verification handshake — checks `hub.verify_token` against `INSTAGRAM_INBOX_VERIFY_TOKEN` and echoes `hub.challenge`                                  |
+| `POST` | `/api/webhooks/instagram-inbox`                  | Inbound messages, delivery receipts, read receipts. Signature-verified with `META_APP_SECRET` or `INSTAGRAM_APP_SECRET` via the `X-Hub-Signature-256` header |
+| `GET`  | `/api/webhooks/instagram-inbox/byoa/[accountId]` | Verification for a specific BYOA account, checked against that account's own stored verify token                                                             |
+| `POST` | `/api/webhooks/instagram-inbox/byoa/[accountId]` | Inbound events for that BYOA account, signature-verified with that account's own App Secret                                                                  |
 
 An invalid signature returns `403`; an unrecognized `object` type returns `400`. Any other processing error is logged and swallowed, and the handler still returns `200` — this is intentional, so Meta doesn't retry-storm a webhook that's failing for an internal reason. Read receipts are received but not applied per-message: Instagram's `read` webhook only carries a watermark timestamp, not specific message IDs, so `processReadUpdate` is currently a no-op that does nothing with the event.
 
@@ -141,7 +121,7 @@ An invalid signature returns `403`; an unrecognized `object` type returns `400`.
 | Variable                         | Used for                                                                                |
 | -------------------------------- | --------------------------------------------------------------------------------------- |
 | `NEXT_PUBLIC_META_APP_ID`        | Client-side Facebook SDK init and the OAuth token exchange                              |
-| `NEXT_PUBLIC_FB_LOGIN_CONFIG_ID` | The Facebook Login for Business config ID the "Connect Instagram" button uses           |
+| `NEXT_PUBLIC_FB_LOGIN_CONFIG_ID` | Fallback Facebook Login for Business configuration                                      |
 | `META_APP_SECRET`                | OAuth token exchange, and webhook signature verification for platform-managed accounts  |
 | `INSTAGRAM_INBOX_VERIFY_TOKEN`   | Verifies Meta's webhook subscription handshake on the shared (non-BYOA) endpoint        |
 | `ENCRYPTION_KEY`                 | Encrypts stored access tokens and, for BYOA, the customer's App Secret and verify token |

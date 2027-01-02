@@ -13,7 +13,7 @@ export const runtime = 'nodejs'
  */
 export async function POST(request: NextRequest) {
   try {
-    const authResult = await requireWorkspace(request,'admin')
+    const authResult = await requireWorkspace(request, 'admin')
     if (!authResult.ok) return authResult.response
 
     const tenantId = authResult.workspace.id
@@ -92,6 +92,7 @@ export async function POST(request: NextRequest) {
       accessToken: accessToken.trim(),
       webhookVerifyToken: webhookVerifyToken.trim(),
       wabaId: wabaId.trim(),
+      phoneNumberId: body.phoneNumberId,
       userId: authResult.user.id
     })
 
@@ -111,6 +112,12 @@ export async function POST(request: NextRequest) {
     } = account
     return NextResponse.json(safeAccount, { status: 201 })
   } catch {
-    return NextResponse.json({error:'Connection failed. Check the account ID, token and provider permissions.'},{status:422})
+    return NextResponse.json(
+      {
+        error:
+          'Connection failed. Check the account ID, Phone Number ID for multi-number accounts, token and provider permissions.'
+      },
+      { status: 422 }
+    )
   }
 }

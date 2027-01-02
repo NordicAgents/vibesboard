@@ -23,7 +23,7 @@ export async function processInboundMessages(
   contacts?: MetaWebhookContact[],
   keepAlive?: KeepAlive
 ) {
-  const result = await findAccountByWabaId(wabaId)
+  const result = await findAccountByWabaId(wabaId, undefined, phoneNumberId)
   if (!result) {
     console.warn(`[WhatsApp Inbox] No active account found for WABA ${wabaId}`)
     return
@@ -52,6 +52,8 @@ export async function processInboundMessagesForAccount(
   contacts?: MetaWebhookContact[],
   keepAlive?: KeepAlive
 ) {
+  if (account.phoneNumberId !== phoneNumberId || account.wabaId !== wabaId)
+    return
   for (const message of messages) {
     try {
       const contact = contacts?.find(c => c.wa_id === message.from)

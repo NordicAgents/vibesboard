@@ -17,7 +17,11 @@ import {
   AlertDialogTitle
 } from '@/components/ui/alert-dialog'
 import { FacebookSDKProvider } from '@/components/whatsapp-inbox/facebook-sdk-provider'
-import { ConnectWhatsAppButton } from '@/components/whatsapp-inbox/connect-whatsapp-button'
+import {
+  ChannelConnect,
+  FinishSetup,
+  configFor
+} from '@/components/channel-connect'
 import { ConnectApiKeyDialog } from '@/components/whatsapp-inbox/connect-api-key-dialog'
 import { ConnectByoaDialog } from '@/components/whatsapp-inbox/connect-byoa-dialog'
 import { useTenantFeatures } from '@/hooks/use-tenant-features'
@@ -34,12 +38,15 @@ interface InboxAccount {
   businessName: string
   status: string
   connectedAt: string
+  assignedAgentId?: string | null
+  agentAutoReply?: boolean
   webhookSubscribed: boolean
   connectionMethod?: 'oauth' | 'api_key' | 'byoa'
 }
 
 export default function WhatsAppInboxAccountsPage() {
   const [tenantId, setTenantId] = useState<string | null>(null)
+  const [setup, setSetup] = useState<string | null>(null)
   const [accounts, setAccounts] = useState<InboxAccount[]>([])
   const [loading, setLoading] = useState(true)
   const [disconnectId, setDisconnectId] = useState<string | null>(null)
@@ -128,8 +135,16 @@ export default function WhatsAppInboxAccountsPage() {
       key: 'status',
       label: 'Status',
       render: (account: InboxAccount) => (
-        <Badge variant={account.status === 'active' ? 'default' : 'secondary'}>
-          {account.status}
+        <Badge
+          variant={
+            account.status === 'active' && account.webhookSubscribed
+              ? 'default'
+              : 'secondary'
+          }
+        >
+          {account.status === 'active' && !account.webhookSubscribed
+            ? 'Check webhook setup'
+            : account.status}
         </Badge>
       )
     },
@@ -147,52 +162,78 @@ export default function WhatsAppInboxAccountsPage() {
       key: 'actions',
       label: '',
       render: (account: InboxAccount) => (
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={e => {
-            e.stopPropagation()
-            setDisconnectId(account.id)
-          }}
-          className="text-muted-foreground hover:text-red-600"
-        >
-          <Trash2 className="size-4" />
-        </Button>
+        <>
+          {account.status === 'active' && (
+            <Button
+              variant="link"
+              size="sm"
+              onClick={() => setSetup(account.id)}
+            >
+              Set up & test
+            </Button>
+          )}
+          <Button
+            aria-label="Manage connection"
+            variant="ghost"
+            size="icon"
+            onClick={e => {
+              e.stopPropagation()
+              setDisconnectId(account.id)
+            }}
+            className="text-muted-foreground hover:text-red-600"
+          >
+            <Trash2 className="size-4" />
+          </Button>
+        </>
       )
     }
   ]
 
-  // The one-click button needs a Meta login configuration; without it, show
-  // the manual methods instead of a button that can only fail.
+  const selected = accounts.find(a => a.id === setup && a.status === 'active')
   const oneClick =
     isEnabled('WHATSAPP_INBOX_OAUTH') &&
-    !!process.env.NEXT_PUBLIC_FB_LOGIN_CONFIG_ID
-
+    !!process.env.NEXT_PUBLIC_META_APP_ID &&
+    !!configFor('whatsapp')
+  const advanced =
+    isEnabled('WHATSAPP_INBOX_API_KEY') || isEnabled('WHATSAPP_INBOX_BYOA')
   const connectOptions = tenantId ? (
     <ConnectOptions
       primary={
         oneClick ? (
-          <ConnectWhatsAppButton
+          <ChannelConnect
+            channel="whatsapp"
             tenantId={tenantId}
-            onSuccess={fetchAccounts}
+            onConnected={id => {
+              setSetup(id)
+              void fetchAccounts()
+            }}
           />
-        ) : null
+        ) : (
+          <span className="text-sm text-muted-foreground">
+            Ask your admin to enable WhatsApp login.
+          </span>
+        )
       }
       others={
-        <>
-          {isEnabled('WHATSAPP_INBOX_API_KEY') && (
-            <Button variant="outline" onClick={() => setApiKeyDialogOpen(true)}>
-              <Key className="mr-2 size-4" />
-              Use an access token
-            </Button>
-          )}
-          {isEnabled('WHATSAPP_INBOX_BYOA') && (
-            <Button variant="outline" onClick={() => setByoaDialogOpen(true)}>
-              <Building2 className="mr-2 size-4" />
-              Use my own Meta app
-            </Button>
-          )}
-        </>
+        advanced && (
+          <>
+            {isEnabled('WHATSAPP_INBOX_API_KEY') && (
+              <Button
+                variant="outline"
+                onClick={() => setApiKeyDialogOpen(true)}
+              >
+                <Key className="mr-2 size-4" />
+                API key / access token
+              </Button>
+            )}
+            {isEnabled('WHATSAPP_INBOX_BYOA') && (
+              <Button variant="outline" onClick={() => setByoaDialogOpen(true)}>
+                <Building2 className="mr-2 size-4" />
+                Bring your own app (BYOA)
+              </Button>
+            )}
+          </>
+        )
       }
     />
   ) : null
@@ -203,14 +244,18 @@ export default function WhatsAppInboxAccountsPage() {
         <PageHeader
           title="WhatsApp Accounts"
           description="Connect your WhatsApp Business Account via Meta to manage conversations."
-          actions={tenantId && !featuresLoading ? connectOptions : undefined}
+          actions={
+            accounts.length > 0 && tenantId && !featuresLoading
+              ? connectOptions
+              : undefined
+          }
         />
 
         {!loading && accounts.length === 0 ? (
           <EmptyState
             icon={MessageSquare}
-            title="No accounts connected"
-            description="Connect your WhatsApp Business Account to start receiving and replying to customer messages."
+            title="Connect WhatsApp"
+            description="Sign in with Facebook and choose a business number. Have your phone ready for verification."
             action={tenantId && !featuresLoading ? connectOptions : undefined}
           />
         ) : (
@@ -249,6 +294,22 @@ export default function WhatsAppInboxAccountsPage() {
         </AlertDialog>
       </div>
 
+      {selected && tenantId && (
+        <FinishSetup
+          key={selected.id}
+          channel="whatsapp"
+          tenantId={tenantId}
+          id={selected.id}
+          label={selected.displayPhoneNumber}
+          assigned={
+            selected.agentAutoReply === false ? null : selected.assignedAgentId
+          }
+          onClose={() => {
+            setSetup(null)
+            void fetchAccounts()
+          }}
+        />
+      )}
       <ConnectApiKeyDialog
         open={apiKeyDialogOpen}
         onOpenChange={setApiKeyDialogOpen}
