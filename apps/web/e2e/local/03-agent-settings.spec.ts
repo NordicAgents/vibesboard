@@ -424,3 +424,35 @@ test.describe('Agent Settings — deletion', () => {
     expect(again.status()).toBe(404)
   })
 })
+
+test('calendar disconnect requires an in-page confirmation', async ({page,request}) => {
+  const agent = await createAgent(request, 'Calendar')
+  let deletes = 0
+  const dialogs: string[] = []
+  page.on('dialog', async d => { dialogs.push(d.type()); await d.dismiss() })
+  await page.route('**/api/tenants/*/config', r => r.fulfill({ json: {features:[{name:'AGENT_ACTIONS',isEnabled:true}]} }))
+  await page.route('**/api/scheduling/connections', r => r.fulfill({ json: {connections:[{id:'sample',name:'QA calendar',status:'active'}]} }))
+  await page.route('**/api/scheduling/connections/sample', r => {
+    if(r.request().method()==='DELETE') deletes++
+    return r.fulfill({status:204})
+  })
+  await page.goto(`/agents/${agent.id}?tab=actions&capability=scheduling`)
+  const trigger = page.getByRole('button',{name:'Disconnect QA calendar'})
+  const dialog = page.getByRole('alertdialog')
+  await trigger.click()
+  await dialog.getByRole('button',{name:'Cancel'}).click()
+  await expect(trigger).toBeVisible()
+  expect(deletes).toBe(0)
+  await trigger.click()
+  await dialog.getByRole('button',{name:'Disconnect'}).click()
+  await expect(trigger).toHaveCount(0)
+  expect(deletes).toBe(1)
+  expect(dialogs).toEqual([])
+})
+
+test('disabled booking links explain workspace access', async ({page,request}) => {
+  const agent = await createAgent(request, 'Disabled')
+  await page.route('**/api/tenants/*/config', r => r.fulfill({ json:{features:[]} }))
+  await page.goto(`/agents/${agent.id}?tab=actions&capability=scheduling`)
+  await expect(page.getByText(/Booking is off for this workspace/)).toBeVisible()
+})

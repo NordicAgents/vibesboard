@@ -17,7 +17,10 @@ export async function GET(req: Request) {
   const enabled = await isFeatureEnabled(tenantId, 'AGENT_ACTIONS')
   if (!enabled) {
     return NextResponse.json(
-      { error: 'Scheduling feature is not enabled' },
+      {
+        error:
+          'Booking is off for this workspace. Ask your platform administrator to enable Agent Actions.'
+      },
       { status: 403 }
     )
   }

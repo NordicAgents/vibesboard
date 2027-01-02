@@ -136,36 +136,34 @@ export function useAgentForm(agent: VibeAgent): UseAgentFormReturn {
   const [saving, setSaving] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
 
-  // ── Change detection ──
-  const hasChanges =
-    llmConfigId !== (agent.llmConfigId ?? null) ||
-    name !== agent.name ||
-    instructions !== agent.instructions ||
-    greetingText.trim() !==
-      (agent.greetingText?.trim() ?? 'Hi How can i help you today') ||
-    allowAnonymous !== agent.allowAnonymous ||
-    mode !== (agent.mode || 'provider') ||
-    maxResponses !== (agent.maxResponses ?? null) ||
-    maxAgentResponses !== (agent.maxAgentResponses ?? null) ||
-    quickSuggestionsMode !== (agent.quickSuggestionsMode ?? 'off') ||
-    quickSuggestionsCount !== (agent.quickSuggestionsCount || 4) ||
-    googleReviewEnabled !== (agent.googleReviewEnabled ?? false) ||
-    (googlePlaceId.trim() || null) !== (agent.googlePlaceId ?? null) ||
-    JSON.stringify(notificationConfig) !==
-      JSON.stringify(agent.notificationConfig ?? undefined) ||
-    JSON.stringify(handoffTargets) !==
-      JSON.stringify(agent.handoffTargets ?? []) ||
-    JSON.stringify(collectionFields) !==
-      JSON.stringify(agent.collectionFields ?? []) ||
-    JSON.stringify(schedulingConfig) !==
-      JSON.stringify(agent.schedulingConfig ?? undefined) ||
-    JSON.stringify(dataConfig) !==
-      JSON.stringify(agent.dataConfig ?? undefined) ||
-    JSON.stringify(calendarAvailabilityConfig) !==
-      JSON.stringify(agent.calendarAvailabilityConfig ?? undefined) ||
-    JSON.stringify(bookingConfig) !==
-      JSON.stringify(agent.bookingConfig ?? undefined) ||
-    memoryEnabled !== (agent.memoryEnabled ?? false)
+  const payload: Partial<VibeAgent> = {
+    name,
+    instructions,
+    greetingText: greetingText.trim() || null,
+    allowAnonymous,
+    mode,
+    maxResponses,
+    maxAgentResponses,
+    quickSuggestionsMode,
+    quickSuggestionsCount,
+    googleReviewEnabled,
+    googlePlaceId: googlePlaceId.trim() || null,
+    notificationConfig,
+    handoffTargets,
+    collectionFields: mode === 'collector' ? collectionFields : [],
+    schedulingConfig,
+    dataConfig,
+    calendarAvailabilityConfig,
+    bookingConfig,
+    llmConfigId,
+    memoryEnabled
+  }
+
+  // Compare to the last submitted draft, not the database's reordered JSON.
+  // An edit made while PATCH is pending must remain dirty.
+  const draft = JSON.stringify(payload)
+  const [savedDraft, setSavedDraft] = useState(draft)
+  const hasChanges = draft !== savedDraft
 
   // ── Save all ──
   const handleSaveAll = async () => {
@@ -181,39 +179,17 @@ export function useAgentForm(agent: VibeAgent): UseAgentFormReturn {
       return
     }
     setSaving(true)
-    const payload: Partial<VibeAgent> = {
-      name,
-      instructions,
-      greetingText: greetingText.trim() || null,
-      allowAnonymous,
-      mode,
-      maxResponses,
-      maxAgentResponses,
-      quickSuggestionsMode,
-      quickSuggestionsCount,
-      googleReviewEnabled,
-      googlePlaceId: googlePlaceId.trim() || null,
-      notificationConfig,
-      handoffTargets,
-      collectionFields: mode === 'collector' ? collectionFields : [],
-      schedulingConfig,
-      dataConfig,
-      calendarAvailabilityConfig,
-      bookingConfig,
-      llmConfigId,
-      memoryEnabled
-    }
-
     try {
       const res = await fetch(`/api/agents/${agent.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: draft
       })
       if (!res.ok) {
         const error = await res.json().catch(() => ({}))
         throw new Error(getApiErrorMessage(error, 'Failed to update'))
       }
+      setSavedDraft(draft)
       toast.success('Changes saved')
       router.refresh()
     } catch (err) {

@@ -28,7 +28,7 @@ import { connect, transport } from './session'
 import { Button, Card, colors, Feedback, Field, Heading } from './ui'
 
 const defaultServer =
-  process.env.EXPO_PUBLIC_SERVER_URL || 'https://vibesboard.com'
+  process.env.EXPO_PUBLIC_SERVER_URL || 'https://www.vibesboard.com'
 
 function initialServer() {
   try {
@@ -323,7 +323,7 @@ export function Login({ signedIn }: { signedIn: (session: Session) => void }) {
                   keyboardType="url"
                   autoCapitalize="none"
                   autoCorrect={false}
-                  placeholder="https://vibesboard.com"
+                  placeholder="https://www.vibesboard.com"
                   returnKeyType="done"
                   onSubmitEditing={changeServer}
                 />

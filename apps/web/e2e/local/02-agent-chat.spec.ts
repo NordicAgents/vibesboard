@@ -306,6 +306,22 @@ test.describe('Agent Chat — UI', () => {
     await expect
       .poll(() => conversationMessages(request, id, sessionId), { timeout: 20_000 })
       .toEqual([`user: ${question}`, `assistant: ${STUB_REPLY}`])
+
+    // A reloaded session has a nullable source when asking across all visitors.
+    await page.goto(`/agents/${id}?tab=ask&session=${sessionId}`)
+    await expect(chatArea(page).getByText(question)).toBeVisible()
+    const followUp = 'Which of those visitors needs a reply?'
+    await fillChatInput(page, followUp)
+    const [next] = await Promise.all([
+      page.waitForResponse(r => r.url().includes(askUrl(id)) && r.request().method() === 'POST'),
+      sendBtn.click(),
+    ])
+    expect(next.status()).toBe(200)
+    expect(next.headers()['x-session-id']).toBe(sessionId)
+    await expect(chatArea(page).getByText(STUB_REPLY)).toHaveCount(2)
+    await expect.poll(() => conversationMessages(request, id, sessionId)).toEqual([
+      `user: ${question}`, `assistant: ${STUB_REPLY}`, `user: ${followUp}`, `assistant: ${STUB_REPLY}`
+    ])
   })
 
   test('the composer clears only once the request carrying the text goes out', async ({

@@ -1,5 +1,6 @@
 'use client'
 
+import { useConfirmation } from '@/components/ui/confirmation'
 import { useState, useEffect, useCallback } from 'react'
 import {
   Card,
@@ -43,6 +44,7 @@ export function AgentVersionHistoryTab({
   agentId,
   canEdit
 }: AgentVersionHistoryTabProps) {
+  const askConfirmation = useConfirmation()
   const router = useRouter()
   const [versions, setVersions] = useState<AgentVersion[]>([])
   const [loading, setLoading] = useState(true)
@@ -73,9 +75,11 @@ export function AgentVersionHistoryTab({
   const handleRestore = async (versionNo: number) => {
     if (!canEdit) return
     if (
-      !confirm(
-        `Restore to version ${versionNo}? This will create a new version.`
-      )
+      !(await askConfirmation({
+        title: `Restore version ${versionNo}?`,
+        description: `This creates a new version with the previous settings.`,
+        action: 'Restore'
+      }))
     )
       return
     setRestoring(versionNo)

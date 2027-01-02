@@ -91,13 +91,16 @@ export async function maybeAutoSummarize(
   const usageRatio = promptTokens > 0 ? promptTokens / contextWindow : 0
 
   // Primary trigger: context ≥ 50%
-  const needsSummary = usageRatio >= 0.5
+  // Corrections supersede stale summaries even for short conversations.
+  const lastVisitor = messages.findLast(m => m.role === 'user')
+  const correction = /\b(correction|actually|instead|i meant|my name is|change (my|that)|not .{1,40} but)\b/i.test(lastVisitor?.content ?? '')
+  const needsSummary = correction || usageRatio >= 0.5
 
   if (!needsSummary) return
 
   // Re-summarize guard: don't re-summarize unless context grew by another 25%
   // since the last summary. summaryResponseCount is reused as a token marker.
-  if (currentSummary && summaryResponseCount != null) {
+  if (!correction && currentSummary && summaryResponseCount != null) {
     const tokensSinceLastSummary = promptTokens - summaryResponseCount
     if (tokensSinceLastSummary < contextWindow * RESUMMARIZE_THRESHOLD) return
   }

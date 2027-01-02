@@ -315,6 +315,12 @@ export function AgentDashboardTabs({
           />
         </TabsContent>
         <TabsContent value="setup">
+          {activeTab === 'actions' && !featuresLoading && !actionsEnabled && (
+            <p role="status" className="rounded-xl border p-4 text-sm">
+              Booking is off for this workspace. Ask your platform administrator
+              to enable Agent Actions before connecting a calendar.
+            </p>
+          )}
           {onSwitchToFocus && (
             <Button variant="ghost" className="gap-2" onClick={onSwitchToFocus}>
               <Settings2 className="size-4" />

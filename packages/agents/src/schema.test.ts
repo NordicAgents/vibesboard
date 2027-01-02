@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  agentAskRequestSchema,
   notificationConfigSchema,
   patchAgentSchema,
   upsertAgentSchema
@@ -45,4 +46,13 @@ describe('notificationConfigSchema', () => {
       webhook: { enabled: false }
     })
   })
+})
+
+it('accepts a saved Ask AI session without a source and preserves scoped sources', () => {
+  for (const source of [null, undefined, 'visitor-chat']) {
+    const request = agentAskRequestSchema.parse({
+      question: 'What needs follow-up?', sessionId: 'owner-chat', contextConversationId: source
+    })
+    expect(request.contextConversationId).toBe(source ?? undefined)
+  }
 })

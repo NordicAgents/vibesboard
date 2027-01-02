@@ -1,5 +1,6 @@
 'use client'
 
+import { useConfirmation } from '@/components/ui/confirmation'
 import * as React from 'react'
 import {
   Card,
@@ -55,6 +56,7 @@ interface TenantUsersTabProps {
 }
 
 export function TenantUsersTab({ tenantId, tenantName }: TenantUsersTabProps) {
+  const askConfirmation = useConfirmation()
   const [users, setUsers] = React.useState<TenantUserFromAPI[]>([])
   const [loading, setLoading] = React.useState(true)
   const [inviteOpen, setInviteOpen] = React.useState(false)
@@ -162,7 +164,11 @@ export function TenantUsersTab({ tenantId, tenantName }: TenantUsersTabProps) {
 
   const handleRemoveUser = async (userId: string) => {
     if (
-      !confirm('Are you sure you want to remove this user from the tenant?')
+      !(await askConfirmation({
+        title: `Remove user?`,
+        description: `This user will lose access to this tenant.`,
+        action: 'Remove'
+      }))
     ) {
       return
     }

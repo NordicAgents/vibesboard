@@ -41,6 +41,22 @@ async function seedConv(adminDb: any) {
 }
 
 describe('maybeAutoSummarize (pg)', () => {
+  it('replaces an outdated summary on correction even below the token threshold', async () => {
+    await withTestDb(async ({ adminDb }) => {
+      const { tenantId, agentId, conversationId } = await seedConv(adminDb)
+      await maybeAutoSummarize({
+        tenantId, agentId, conversationId, currentSummary: 'Rowan asked about classes',
+        summaryResponseCount: 100, tokenUsage: { promptTokens: 110 },
+        messages: [
+          { id: '1', role: 'user', content: 'Correction: my name is Robin, not Rowan.' },
+          { id: '2', role: 'assistant', content: 'Thanks for correcting that.' }
+        ]
+      }, { db: adminDb, summarize: async () => 'Visitor corrected their name.' })
+      const [row] = await adminDb.select().from(conversations)
+      expect(row.summary).toBe('Visitor corrected their name.')
+    })
+  })
+
   it('writes summary when context >= 50% full', async () => {
     await withTestDb(async ({ adminDb }) => {
       const { tenantId, agentId, conversationId } = await seedConv(adminDb)

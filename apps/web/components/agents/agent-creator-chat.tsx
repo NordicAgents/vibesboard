@@ -99,6 +99,7 @@ export function AgentCreatorChat({
   const router = useRouter()
   const [chatId, setChatId] = useState<string>(initialChatId || 'agent-creator')
   const [chatUrl, setChatUrl] = useState<string>()
+  const [createdTenantId, setCreatedTenantId] = useState<string | null>(null)
   const [createdAgentId, setCreatedAgentId] = useState<string | null>(null)
   const [showSuccess, setShowSuccess] = useState(false)
   const [formData, setFormData] = useState<AgentFormData>({
@@ -230,6 +231,7 @@ export function AgentCreatorChat({
     setInput('')
     setChatId(`agent-creator-${nanoid()}`)
     setChatUrl(undefined)
+    setCreatedTenantId(null)
     setCreatedAgentId(null)
     setAttachedFiles([])
     setFormData({
@@ -431,6 +433,7 @@ export function AgentCreatorChat({
       const json = await res.json()
       const { tenantSlug, agentUrl } = json.agent
       if (tenantSlug && agentUrl) setChatUrl(`/${tenantSlug}/${agentUrl}`)
+      setCreatedTenantId(json.agent.tenantId ?? null)
       setCreatedAgentId(json.agent.id)
       setShowSuccess(true)
     } catch (error) {
@@ -457,6 +460,7 @@ export function AgentCreatorChat({
   if (showSuccess && createdAgentId) {
     return (
       <AgentCreationSuccess
+        tenantId={createdTenantId}
         chatUrl={chatUrl}
         agentId={createdAgentId}
         setup={

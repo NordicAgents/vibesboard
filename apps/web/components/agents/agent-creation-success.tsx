@@ -1,5 +1,6 @@
 'use client'
 
+import { useTenantFeatures } from '@/hooks/use-tenant-features'
 import { motion } from 'framer-motion'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
@@ -8,6 +9,7 @@ import { AgentTestButton } from '@/components/agents/agent-test-button'
 import { Share2, Settings2, BookOpen } from 'lucide-react'
 
 interface AgentCreationSuccessProps {
+  tenantId: string | null
   agentId: string
   chatUrl?: string
   setup?: 'booking' | 'scheduling'
@@ -15,12 +17,15 @@ interface AgentCreationSuccessProps {
 }
 
 export function AgentCreationSuccess({
+  tenantId,
   agentId,
   chatUrl,
   agentName,
   setup
 }: AgentCreationSuccessProps) {
   const router = useRouter()
+  const { loading, isEnabled } = useTenantFeatures(setup ? tenantId : null)
+  const blocked = !!tenantId && !loading && !isEnabled('AGENT_ACTIONS')
 
   const navigate = (path: string) => {
     router.push(path)
@@ -57,9 +62,11 @@ export function AgentCreationSuccess({
             <span className="font-medium text-[#222f30] dark:text-[#f5f8f7]">
               {agentName}
             </span>{' '}
-            {setup
-              ? 'needs calendar setup before taking bookings.'
-              : 'is saved. Test it before sharing.'}
+            {setup && blocked
+              ? 'cannot take bookings yet. Ask your platform administrator to enable Agent Actions for this workspace.'
+              : setup
+                ? 'needs calendar setup before taking bookings.'
+                : 'is saved. Test it before sharing.'}
           </p>
         </motion.div>
 
@@ -70,7 +77,7 @@ export function AgentCreationSuccess({
           className="flex w-full flex-col gap-2.5"
         >
           <AgentTestButton agentId={agentId} className="w-full" />
-          {setup && (
+          {setup && !loading && !blocked && (
             <Button
               onClick={() =>
                 navigate(`/agents/${agentId}?tab=actions&capability=${setup}`)

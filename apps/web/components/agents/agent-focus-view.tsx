@@ -1,5 +1,6 @@
 'use client'
 
+import { useConfirmation } from '@/components/ui/confirmation'
 import type { VibeAgent, AgentSharePayload } from '@vibesboard/contracts'
 import { useAgentForm } from '@/lib/hooks/use-agent-form'
 import { FocusForm } from '@/components/agents/focus-form'
@@ -17,13 +18,18 @@ export function AgentFocusView({
   canEdit,
   onSwitchToAdvanced
 }: AgentFocusViewProps) {
+  const askConfirmation = useConfirmation()
   const form = useAgentForm(agent)
 
-  const handleSwitchToAdvanced = (tab: 'setup' | 'knowledge' = 'setup') => {
+  const handleSwitchToAdvanced = async (
+    tab: 'setup' | 'knowledge' = 'setup'
+  ) => {
     if (form.hasChanges) {
-      const proceed = window.confirm(
-        'You have unsaved changes. They will be lost if you switch views. Continue?'
-      )
+      const proceed = await askConfirmation({
+        title: `Discard changes?`,
+        description: `Switching editors will discard your unsaved changes.`,
+        action: 'Discard changes'
+      })
       if (!proceed) return
     }
     onSwitchToAdvanced(tab)

@@ -264,6 +264,6 @@ export const publicAgentChatRequestSchema = agentChatRequestSchema.extend({
 export const agentAskRequestSchema = z.object({
   // Allow any non-empty question; frontend already trims/blocks empty input
   question: z.string().min(1).max(2_000),
-  contextConversationId: z.string().min(1).optional(),
+  contextConversationId: z.string().min(1).nullish().transform(value => value ?? undefined),
   sessionId: z.string().min(1).optional()
 })
