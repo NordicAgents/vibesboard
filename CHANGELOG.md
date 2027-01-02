@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/NordicAgents/vibesboard/compare/v1.1.0...v1.2.0) (2027-01-02)
+
+
+### Features
+
+* **inbox:** guide WhatsApp and Instagram onboarding and test message receipt ([#380](https://github.com/NordicAgents/vibesboard/issues/380)) ([66e91c1](https://github.com/NordicAgents/vibesboard/commit/66e91c17015cc04d62e56f36384af75683503221))
+
 ## [1.1.0](https://github.com/NordicAgents/vibesboard/compare/v1.0.0...v1.1.0) (2027-01-01)
 
 
