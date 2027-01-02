@@ -27,7 +27,7 @@ export function serverOrigin(value: string) {
   try {
     url = new URL(value.trim())
   } catch {
-    throw new Error('Enter a server URL such as https://vibesboard.com.')
+    throw new Error('Enter a server URL such as https://www.vibesboard.com.')
   }
   if (
     url.protocol !== 'https:' ||

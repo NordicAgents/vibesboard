@@ -1,5 +1,6 @@
 'use client'
 
+import { useConfirmation } from '@/components/ui/confirmation'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import type { AgentSchedulingConfig } from '@vibesboard/contracts'
@@ -64,6 +65,7 @@ export function AgentSchedulingSettings({
   tenantId,
   section = 'all'
 }: Props) {
+  const askConfirmation = useConfirmation()
   const saved = config ?? DEFAULT_CONFIG
   const search = useSearchParams()
   const [problem, setProblem] = useState('')
@@ -127,9 +129,11 @@ export function AgentSchedulingSettings({
   const handleDisconnect = async (connectionId: string) => {
     try {
       if (
-        !window.confirm(
-          'Disconnect this calendar from the workspace? Other agents may use it.'
-        )
+        !(await askConfirmation({
+          title: `Disconnect calendar?`,
+          description: `${connections.find(c => c.id === connectionId)?.name ?? 'This calendar'} will be disconnected for the whole workspace. Other agents may lose access.`,
+          action: 'Disconnect'
+        }))
       )
         return
       const response = await fetch(

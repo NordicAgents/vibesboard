@@ -1,5 +1,6 @@
 'use client'
 
+import { useConfirmation } from '@/components/ui/confirmation'
 import { useState, useEffect, useCallback } from 'react'
 import { Plus, MoreHorizontal, Mail, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -64,6 +65,7 @@ interface PendingInvitation {
 }
 
 export default function TeamManagementPage() {
+  const askConfirmation = useConfirmation()
   const [tenantId, setTenantId] = useState<string | null>(null)
   const [isPersonal, setIsPersonal] = useState(false)
   const [teamCollaborationEnabled, setTeamCollaborationEnabled] = useState(true)
@@ -262,9 +264,11 @@ export default function TeamManagementPage() {
     if (!tenantId) return
 
     if (
-      !confirm(
-        `Are you sure you want to remove ${email || userId} from this workspace?`
-      )
+      !(await askConfirmation({
+        title: `Remove member?`,
+        description: `${email || userId} will lose access to this workspace.`,
+        action: 'Remove'
+      }))
     ) {
       return
     }
@@ -304,7 +308,13 @@ export default function TeamManagementPage() {
       toast.error('Team collaboration is disabled for this workspace')
       return
     }
-    if (!confirm('Are you sure you want to cancel this invitation?')) {
+    if (
+      !(await askConfirmation({
+        title: `Cancel invitation?`,
+        description: `The invitation link will stop working.`,
+        action: 'Revoke invitation'
+      }))
+    ) {
       return
     }
 

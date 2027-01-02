@@ -32,7 +32,7 @@ The app stores the server, current session token and user identity in SecureStor
 
 ## Release configuration
 
-The proposed identifiers are `com.vibesboard.mobile` on both platforms and the Expo slug is `vibesboard`. Confirm ownership and availability before the first store build. Align Firebase, Expo, Apple, Google and the package check in `src/release.ts` if an identifier changes. The source default is `https://vibesboard.com`. Confirm the production API host explicitly for a release.
+The proposed identifiers are `com.vibesboard.mobile` on both platforms and the Expo slug is `vibesboard`. Confirm ownership and availability before the first store build. Align Firebase, Expo, Apple, Google and the package check in `src/release.ts` if an identifier changes. The source default is `https://www.vibesboard.com`. Confirm the production API host explicitly for a release.
 
 | Setting | Location | Purpose |
 | --- | --- | --- |

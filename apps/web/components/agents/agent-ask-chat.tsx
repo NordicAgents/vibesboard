@@ -112,7 +112,7 @@ function AskThread({
           body: JSON.stringify({
             question,
             sessionId: id.current,
-            contextConversationId: initial?.askSourceId
+            contextConversationId: initial?.askSourceId ?? undefined
           }),
           signal: controller.signal
         }

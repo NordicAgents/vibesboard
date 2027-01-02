@@ -165,6 +165,22 @@ const connParams = (
   }) as CreateConnectionParams
 
 describe('calendar connection CRUD (postgres)', () => {
+  it('reuses the active calendar on repeated OAuth callbacks and refreshes credentials', async () => {
+    await withTestDb(async ({ adminDb }) => {
+      const { tenantId, userId } = await seedTenant(adminDb)
+      const params = connParams({ tenantId, connectedBy: userId })
+      const [first, second] = await Promise.all([
+        createCalendarConnection(params, adminDb),
+        createCalendarConnection(params, adminDb),
+      ])
+      expect(second.id).toBe(first.id)
+      await createCalendarConnection({ ...params, accessToken: 'replacement' }, adminDb)
+      const rows = await getCalendarConnections(tenantId, adminDb)
+      expect(rows).toHaveLength(1)
+      expect(decryptToken(rows[0].accessToken)).toBe('replacement')
+    })
+  })
+
   it('create -> get -> list -> updateStatus -> delete, tenant-scoped', async () => {
     await withTestDb(async ({ adminDb }) => {
       const { tenantId, userId } = await seedTenant(adminDb)

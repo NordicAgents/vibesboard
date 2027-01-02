@@ -6,12 +6,15 @@ import {
   type ThemeProviderProps
 } from 'next-themes'
 
+import { ConfirmationProvider } from './ui/confirmation'
 import { TooltipProvider } from '@/components/ui/tooltip'
 
 export function Providers({ children, ...props }: ThemeProviderProps) {
   return (
     <NextThemesProvider {...props}>
-      <TooltipProvider>{children}</TooltipProvider>
+      <TooltipProvider>
+        <ConfirmationProvider>{children}</ConfirmationProvider>
+      </TooltipProvider>
     </NextThemesProvider>
   )
 }

@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { uuidv7 } from 'uuidv7'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import * as schema from '@vibesboard/adapter-postgres/schema'
@@ -46,25 +46,49 @@ export async function createCalendarConnection(
   params: CreateConnectionParams,
   db: Db = getMigrateDb()
 ): Promise<CalendarConnectionDocument> {
-  const id = uuidv7()
-  const [row] = await db
-    .insert(calendarConnections)
-    .values({
-      id,
-      tenantId: params.tenantId,
-      provider: params.provider,
-      name: params.name,
-      calendarId: params.calendarId,
-      accessTokenEncrypted: encryptToken(params.accessToken),
-      refreshTokenEncrypted: encryptToken(params.refreshToken),
-      tokenExpiresAt: new Date(params.tokenExpiresAt),
-      email: params.email ?? null,
-      scopes: params.scopes,
-      status: 'active',
-      connectedBy: params.connectedBy
-    })
-    .returning()
-  return rowToCalendarConnection(row)
+  const values = {
+    tenantId: params.tenantId,
+    provider: params.provider,
+    name: params.name,
+    calendarId: params.calendarId,
+    accessTokenEncrypted: encryptToken(params.accessToken),
+    refreshTokenEncrypted: encryptToken(params.refreshToken),
+    tokenExpiresAt: new Date(params.tokenExpiresAt),
+    email: params.email ?? null,
+    scopes: params.scopes,
+    status: 'active' as const,
+    connectedBy: params.connectedBy
+  }
+  return db.transaction(async tx => {
+    // Serialize callbacks for this owner and calendar, keeping resource references stable.
+    if (params.provider === 'google_calendar' && params.email) {
+      const key = JSON.stringify([params.tenantId, params.connectedBy, params.calendarId, params.email])
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`)
+      const [existing] = await tx.select({ id: calendarConnections.id })
+        .from(calendarConnections)
+        .where(and(
+          eq(calendarConnections.tenantId, params.tenantId),
+          eq(calendarConnections.connectedBy, params.connectedBy),
+          eq(calendarConnections.provider, params.provider),
+          eq(calendarConnections.calendarId, params.calendarId),
+          eq(calendarConnections.email, params.email),
+          eq(calendarConnections.status, 'active')
+        ))
+        .orderBy(calendarConnections.createdAt)
+        .limit(1)
+      if (existing) {
+        const [updated] = await tx.update(calendarConnections)
+          .set({ ...values, updatedAt: new Date(), connectedAt: new Date() })
+          .where(and(eq(calendarConnections.id, existing.id), eq(calendarConnections.status, 'active')))
+          .returning()
+        if (updated) return rowToCalendarConnection(updated)
+      }
+    }
+    const [row] = await tx.insert(calendarConnections)
+      .values({ ...values, id: uuidv7() })
+      .returning()
+    return rowToCalendarConnection(row)
+  })
 }
 
 export async function getCalendarConnections(
