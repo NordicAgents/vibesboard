@@ -5,7 +5,6 @@
 
 ### Features
 
-* **agents:** release dashboard, retrieval and booking improvements ([8da11d7](https://github.com/NordicAgents/vibesboard/commit/8da11d7b69d5ff0fccba252430de538277656b7a))
 * **agents:** release dashboard, retrieval and booking improvements ([#374](https://github.com/NordicAgents/vibesboard/issues/374)) ([8da11d7](https://github.com/NordicAgents/vibesboard/commit/8da11d7b69d5ff0fccba252430de538277656b7a))
 * **agents:** simplify agent creation, conversations, booking and retrieval ([#373](https://github.com/NordicAgents/vibesboard/issues/373)) ([c84085f](https://github.com/NordicAgents/vibesboard/commit/c84085fc840bacaf08c987cf18e2277750d7560c))
 * **app:** simpler UX, self-host mode and platform admin tools ([#365](https://github.com/NordicAgents/vibesboard/issues/365)) ([1dc0023](https://github.com/NordicAgents/vibesboard/commit/1dc0023e9e1bb313d4498a7098d45025d1c28fd4))
